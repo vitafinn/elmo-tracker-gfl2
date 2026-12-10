@@ -5,8 +5,134 @@ import (
 	"ElmoBeacon/model"
 	"ElmoBeacon/service"
 	"cmp"
+	"encoding/json"
 	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/pkg/errors"
+	"xorm.io/builder"
+	"xorm.io/xorm"
 )
+
+const recordedPullPageSize = 50
+
+type RecordedPull struct {
+	ID         string `json:"id"`
+	ItemID     int64  `json:"itemId"`
+	Name       string `json:"name"`
+	Rank       int    `json:"rank"`
+	BannerID   int64  `json:"bannerId"`
+	BannerName string `json:"bannerName"`
+	Timestamp  int64  `json:"timestamp"`
+}
+
+type RecordedPullPage struct {
+	Records  []RecordedPull `json:"records"`
+	Total    int            `json:"total"`
+	Page     int            `json:"page"`
+	PageSize int            `json:"pageSize"`
+}
+
+// GetRecordedPulls searches one display category and returns a newest-first page.
+func (a *App) GetRecordedPulls(userID, poolType int64, query string, page int) (RecordedPullPage, error) {
+	if poolType == 9 || poolType == 10 {
+		return RecordedPullPage{}, errors.New("outfit categories use outfit history")
+	}
+	_, metadata, err := a.loadPullMetadata(userID)
+	if err != nil {
+		return RecordedPullPage{}, err
+	}
+	tx := db.Engine.NewSession()
+	defer tx.Close()
+	if err := tx.Begin(); err != nil {
+		return RecordedPullPage{}, errors.Wrap(err, "open recorded pulls snapshot")
+	}
+	defer tx.Rollback()
+
+	filter, err := recordedPullFilter(tx, userID, poolType, normalizePullQuery(query), metadata)
+	if err != nil {
+		return RecordedPullPage{}, err
+	}
+	count, err := tx.Where(filter).Count(new(model.Record))
+	if err != nil {
+		return RecordedPullPage{}, errors.Wrap(err, "count recorded pulls")
+	}
+	total := int(count)
+	page = min(max(page, 1), max(1, (total+recordedPullPageSize-1)/recordedPullPageSize))
+	var records []model.Record
+	if err := tx.Where(filter).Desc("timestamp", "id", "rowid").Limit(recordedPullPageSize, (page-1)*recordedPullPageSize).Find(&records); err != nil {
+		return RecordedPullPage{}, errors.Wrap(err, "load recorded pull page")
+	}
+	if err := tx.Commit(); err != nil {
+		return RecordedPullPage{}, errors.Wrap(err, "close recorded pulls snapshot")
+	}
+
+	result := RecordedPullPage{Records: make([]RecordedPull, 0, len(records)), Total: total, Page: page, PageSize: recordedPullPageSize}
+	for _, record := range records {
+		banner := metadata.pools[record.PoolId]
+		names := itemSearchNames(record.ItemId, metadata.items, metadata.languages)
+		result.Records = append(result.Records, RecordedPull{
+			ID:         strconv.FormatUint(record.Id, 10),
+			ItemID:     record.ItemId,
+			Name:       pullRewardName(record.ItemId, names),
+			Rank:       resolvePullRank(record.ItemId, metadata.items[record.ItemId], metadata.ranks, banner.UpItem),
+			BannerID:   record.PoolId,
+			BannerName: localizedPullName(banner.NameID, metadata.languages),
+			Timestamp:  record.Timestamp,
+		})
+	}
+	return result, nil
+}
+
+func recordedPullFilter(tx *xorm.Session, userID, poolType int64, query string, metadata pullMetadata) (builder.Cond, error) {
+	apiType := service.APIPoolType(poolType)
+	var filter builder.Cond = builder.Eq{"user_id": userID, "pool_type": apiType}
+	if apiType == 6 || apiType == 7 {
+		var banners []model.Record
+		if err := tx.Where(filter).Distinct("pool_id").Find(&banners); err != nil {
+			return nil, errors.Wrap(err, "find recorded banners")
+		}
+		ids := make([]int64, 0, len(banners))
+		for _, banner := range banners {
+			if service.DisplayPoolType(apiType, banner.PoolId, metadata.pools) == poolType {
+				ids = append(ids, banner.PoolId)
+			}
+		}
+		filter = filter.And(pullIDsFilter("pool_id", ids))
+	}
+	if query == "" {
+		return filter, nil
+	}
+
+	var items []model.Record
+	if err := tx.Where(filter).Distinct("item_id").Find(&items); err != nil {
+		return nil, errors.Wrap(err, "find recorded rewards")
+	}
+	ids := make([]int64, 0, len(items))
+	for _, item := range items {
+		names := itemSearchNames(item.ItemId, metadata.items, metadata.languages)
+		if len(names) == 0 {
+			names = append(names, pullRewardName(item.ItemId, names))
+		}
+		if strings.Contains(strconv.FormatInt(item.ItemId, 10), query) || slices.ContainsFunc(names, func(name string) bool {
+			return strings.Contains(normalizePullQuery(name), query)
+		}) {
+			ids = append(ids, item.ItemId)
+		}
+	}
+	return filter.And(pullIDsFilter("item_id", ids)), nil
+}
+
+// Pass the IDs as one parameter so broad searches do not depend on SQLite's
+// bound-variable limit. The column is one of the fixed column names above.
+func pullIDsFilter(column string, ids []int64) builder.Cond {
+	if len(ids) == 0 {
+		return builder.Expr("1 = 0")
+	}
+	encoded, _ := json.Marshal(ids)
+	return builder.Expr(column+" IN (SELECT value FROM json_each(?))", string(encoded))
+}
 
 // GetItemHistory preserves sequence counts and annotations, and links a preceding
 // loss with an explicit attribution status. Unfinished pity is excluded.

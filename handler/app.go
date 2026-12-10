@@ -6,9 +6,6 @@ import (
 
 	"ElmoBeacon/service"
 	"ElmoBeacon/util"
-
-	"github.com/pkg/errors"
-	"github.com/rs/zerolog/log"
 )
 
 type App struct {
@@ -24,21 +21,6 @@ func NewApp() *App {
 
 func (a *App) Startup(ctx context.Context) {
 	a.ctx = ctx
-}
-
-func (a *App) SyncRecordsOS() (*service.SyncResult, error) {
-	gameUserInfo, err := service.GetUserInfoOS()
-	if err != nil {
-		log.Error().Err(err).Msg("")
-		return nil, errors.Errorf("failed to extract game user information")
-	}
-
-	syncResult, err := service.SyncRecords(gameUserInfo)
-	if err != nil {
-		return nil, err
-	}
-
-	return syncResult, nil
 }
 
 func (a *App) StartCaptureOS(uidMode string) error {

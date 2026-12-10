@@ -2,12 +2,14 @@ package handler
 
 import (
 	"ElmoBeacon/service"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"strconv"
 	"time"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 type ImportPreview struct {
@@ -85,9 +87,13 @@ func (a *App) ConfirmImport(ticket, uid string) (*service.SyncResult, error) {
 		return nil, err
 	}
 	defer func() { a.importMu.Lock(); a.importBusy = false; a.importMu.Unlock() }()
-	return service.SyncRecords(info, func(event service.ImportProgress) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return service.SyncRecordsContext(ctx, info, func(event service.ImportProgress) {
 		if a.ctx != nil {
-			runtime.EventsEmit(a.ctx, "importProgress", event)
+			runtime.EventsEmit(ctx, "importProgress", event)
 		}
 	})
 }

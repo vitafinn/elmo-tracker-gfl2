@@ -6,7 +6,7 @@ export const milestoneChart: Record<number, number[][]> = {
  1: [[78,112,129,174,187,211,239,136.636],[142,179,216,251,295,308,351,215.965],[209,249,297,341,379,407,443,295.295],[278,323,374,427,473,498,549,374.625],[347,397,453,510,561,591,643,453.955],[418,472,533,595,649,682,741,533.285],[489,547,613,679,737,771,834,612.615]],
  6: [[329,372,421,473,519,550,604,423.164],[398,446,501,558,608,641,698,502.494],[467,521,581,642,698,731,791,581.823],[538,595,660,726,785,821,887,661.153],[609,671,740,810,873,910,980,740.483],[681,746,819,893,959,995,1073,819.813],[753,822,899,976,1046,1081,1165,899.143]]
 }
-type Copy = {Count:number; AcquisitionCount?:number; PoolType:number; CostBasis?:string; IsMissing?:boolean}
+type Copy = {Count:number; AcquisitionCount?:number; PoolType:number; CostBasis?:string; IsMissing?:boolean; SequenceEstimated?:boolean}
 export function milestoneScale(cost:number, row:number[]) {
  const maximum=Math.ceil(Math.max(cost,row[6])*1.08)
  const position=(pulls:number)=>32+576*pulls/maximum
@@ -27,9 +27,10 @@ export function milestoneComparison(dolls:Copy[], weapons:Copy[], v:number, r:nu
  const unknown=copies.some(copy=>['unknown','incomplete'].includes(copy.CostBasis || ''))
  const reference=copies.some(copy=>![3,4].includes(copy.PoolType) || copy.IsMissing)
  const estimated=copies.some(copy=>['estimatedOutcome','carried'].includes(copy.CostBasis || ''))
+ const rarityEstimated=copies.some(copy=>copy.SequenceEstimated || copy.CostBasis==='unknownRarity')
  const index=row.slice(0,7).findIndex(limit=>cost<=limit)
  const lower=index===-1 ? 99 : index===0 ? 0 : chartPercentiles[index-1]
  const upper=index===-1 ? 100 : chartPercentiles[index]
  const band=cost<=row[0]?'veryLucky':cost<=row[1]?'lucky':cost<=row[3]?'typical':cost<=row[4]?'unlucky':'veryUnlucky'
- return {cost,row,lower,upper,band,unknown,reference,estimated,percentile:estimateChartPercentile(cost,row)}
+ return {cost,row,lower,upper,band,unknown,reference,estimated,rarityEstimated,percentile:estimateChartPercentile(cost,row)}
 }

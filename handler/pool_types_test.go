@@ -3,6 +3,7 @@ package handler
 import (
 	"ElmoBeacon/db"
 	"ElmoBeacon/model"
+	"ElmoBeacon/service"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -38,6 +39,51 @@ func TestPoolTypesRetainOnlySelectedUsersHistory(t *testing.T) {
 	}
 	if _, err := NewApp().GetPoolTypes(user.Id + 100); err == nil {
 		t.Fatal("expected missing-user error")
+	}
+}
+
+func TestPoolNavigationRetainsAvailableBannersAndSavedHistory(t *testing.T) {
+	const now = 100
+	pools := map[int64]service.GachaPoolInfo{
+		101: {PoolType: 1},
+		103: {PoolType: 3, StartTime: 100, EndTime: 100},
+		104: {PoolType: 4, StartTime: 70, EndTime: 99},
+		105: {PoolType: 5, StartTime: 70, EndTime: 99},
+		106: {PoolType: 6, StartTime: 70, EndTime: 99},
+		107: {PoolType: 7, StartTime: 90, EndTime: 80},
+		109: {PoolType: 9, StartTime: 101, EndTime: 130},
+		110: {PoolType: 10, StartTime: 70, EndTime: 130},
+	}
+	records := []model.Record{
+		{PoolType: 5, PoolId: 105},
+		{PoolType: 6, PoolId: 252001},
+		{PoolType: 42, PoolId: 142},
+	}
+	want := []PoolNavigationItem{
+		{PoolType: 1},
+		{PoolType: 2, Unused: true},
+		{PoolType: 3},
+		{PoolType: 4, Unused: true},
+		{PoolType: 5},
+		{PoolType: 6, Unused: true},
+		{PoolType: 7},
+		{PoolType: 9, Unused: true},
+		{PoolType: 10},
+		{PoolType: 42},
+		{PoolType: service.ReunionDolls},
+	}
+	got := buildPoolNavigation([]int64{1, 2, 3, 4, 5, 6, 7, 9}, records, pools, now)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("navigation = %+v, want %+v", got, want)
+	}
+}
+
+func TestPoolNavigationKeepsAllCategoriesIfBannerDataIsUnavailable(t *testing.T) {
+	records := []model.Record{{PoolType: 7, PoolId: 253001}}
+	want := []PoolNavigationItem{{PoolType: 1}, {PoolType: 2}, {PoolType: 7}, {PoolType: service.ReunionWeapons}}
+	got := buildPoolNavigation([]int64{1, 2}, records, nil, 100)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("navigation = %+v, want %+v", got, want)
 	}
 }
 

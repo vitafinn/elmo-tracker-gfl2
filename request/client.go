@@ -1,9 +1,11 @@
 package request
 
 import (
-	"golang.org/x/sys/windows/registry"
 	"net/http"
 	"net/url"
+	"time"
+
+	"golang.org/x/sys/windows/registry"
 )
 
 func NewHttpClient() (*http.Client, error) {
@@ -11,16 +13,17 @@ func NewHttpClient() (*http.Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
 	if proxyURL != nil {
-		return &http.Client{
-			Transport: &http.Transport{
-				Proxy: http.ProxyURL(proxyURL),
-			},
-		}, nil
-	} else {
-		return &http.Client{}, nil
+		transport.Proxy = http.ProxyURL(proxyURL)
 	}
-
+	return &http.Client{
+		Transport: transport,
+		Timeout:   20 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}, nil
 }
 
 func getSystemProxy() (*url.URL, error) {

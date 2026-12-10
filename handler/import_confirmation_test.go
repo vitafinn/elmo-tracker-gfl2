@@ -2,7 +2,9 @@ package handler
 
 import (
 	"ElmoBeacon/service"
+	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -37,6 +39,19 @@ func TestImportConfirmation(t *testing.T) {
 		t.Fatal("accepted concurrent import")
 	}
 }
+func TestConfirmImportPropagatesStartupCancellation(t *testing.T) {
+	app := pendingFixture()
+	ctx, cancel := context.WithCancel(t.Context())
+	app.Startup(ctx)
+	cancel()
+	if result, err := app.ConfirmImport("ticket", "123"); result != nil || !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled import = %+v, %v", result, err)
+	}
+	if app.importBusy || app.pendingImport != nil {
+		t.Fatal("canceled import left the confirmation busy or reusable")
+	}
+}
+
 func TestImportPreviewContainsNoCredentials(t *testing.T) {
 	bytes, err := json.Marshal(pendingFixture().pendingImport.preview)
 	if err != nil {

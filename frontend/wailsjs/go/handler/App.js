@@ -34,8 +34,16 @@ export function GetPoolInfo(arg1, arg2) {
   return window['go']['handler']['App']['GetPoolInfo'](arg1, arg2);
 }
 
+export function GetPoolNavigation(arg1) {
+  return window['go']['handler']['App']['GetPoolNavigation'](arg1);
+}
+
 export function GetPoolTypes(arg1) {
   return window['go']['handler']['App']['GetPoolTypes'](arg1);
+}
+
+export function GetRecordedPulls(arg1, arg2, arg3, arg4) {
+  return window['go']['handler']['App']['GetRecordedPulls'](arg1, arg2, arg3, arg4);
 }
 
 export function GetSetting(arg1) {
@@ -80,10 +88,6 @@ export function StartCaptureOS(arg1) {
 
 export function StopCaptureOS() {
   return window['go']['handler']['App']['StopCaptureOS']();
-}
-
-export function SyncRecordsOS() {
-  return window['go']['handler']['App']['SyncRecordsOS']();
 }
 
 export function UpdateTo(arg1) {

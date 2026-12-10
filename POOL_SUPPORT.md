@@ -28,10 +28,20 @@ never mutate raw records or pity. Historical selection changes cannot be reconst
 from the fields currently imported. Weapon and doll outcomes are not assumed to share
 the same base odds (75% weapons versus 50% dolls after the initial guarantee).
 
-The sidebar reads client categories and the selected user's saved history. Unknown
-positive API categories receive numeric labels and neutral record colours. New protocols
-or banner families still require identification. Table parsing supports current and
-legacy layouts and reads server-specific schedule fields 7/8 for expiry.
+The sidebar reads client categories and the selected user's saved history.
+**Hide unused pools** is enabled by default in Settings. It hides categories that
+have no saved records and no potentially available banner. Categories with saved
+pulls or unclear banner dates remain visible. If the client banner table is
+unavailable, the sidebar shows the full category list. Unknown positive API
+categories receive numeric labels and neutral record colours. Table parsing
+supports current and legacy layouts and reads server-specific schedule fields 7/8
+for expiry.
+
+**All recorded pulls** lists every saved result for the selected pool, newest first,
+with 50 results per page. Search uses the available item names or the item ID. The
+five-star view remains the default. Saved pulls with unknown rarity still count
+toward the total. If one could have reset pity, the app marks the affected sequence,
+pity, or acquisition cost as estimated.
 
 Validation: go test ./... and npm run build in frontend. ELMOBEACON_TEST_GAME_DATA enables
 read-only installed-client tests; ELMOBEACON_TEST_DB enables a read-only history check.

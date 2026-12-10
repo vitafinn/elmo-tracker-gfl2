@@ -18,7 +18,10 @@ const remove=async()=>{if(await security.remove())emit('removed')}
   <label class="cleanup-choice"><input type="checkbox" :checked="security.removeAfterImport" :disabled="props.locked || security.busy" @change="security.setRemoveAfterImport(($event.target as HTMLInputElement).checked)"><span><strong>{{ $t('captureSecurity.autoRemove') }}</strong><small>{{ $t('captureSecurity.autoHelp') }}</small></span></label>
   <div v-if="security.busy" role="status"><p>{{ $t('captureSecurity.removalPrompt') }}</p><button class="action-button" @click="FocusCertificatePrompt()">{{ $t('certificate.showPrompt') }}</button></div>
   <p v-if="security.removed" class="security-success" role="status">{{ $t('captureSecurity.removed') }}</p>
-  <p v-if="security.error" class="guide-error" role="alert">{{ $t('captureSecurity.failed') }} {{ security.error }}</p>
+  <div v-if="security.error" class="guide-error" role="alert">
+   <p>{{ $t('captureSecurity.failed') }}</p>
+   <details><summary>{{ $t('guide.technical') }}</summary><p class="break-all">{{ security.error }}</p></details>
+  </div>
   <details><summary>{{ $t('captureSecurity.details') }}</summary>
    <p>{{ $t('captureSecurity.scope') }}</p><p>{{ $t('captureSecurity.syncHelp') }}</p>
    <p>{{ $t('captureSecurity.trustLimit') }}</p><p>{{ $t('captureSecurity.removalScope') }}</p>

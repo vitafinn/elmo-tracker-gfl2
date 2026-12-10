@@ -4,11 +4,14 @@ import (
 	"ElmoBeacon/db"
 	"ElmoBeacon/model"
 	"ElmoBeacon/request"
+	"context"
+	"errors"
 	"fmt"
-	"github.com/pkg/errors"
-	"github.com/rs/zerolog/log"
+	"math"
 	"slices"
-	"strconv"
+	"time"
+
+	"xorm.io/xorm"
 )
 
 type SyncDiff struct {
@@ -29,144 +32,283 @@ type ImportProgress struct {
 	Count    int
 }
 
+const (
+	maxImportDuration     = 5 * time.Minute
+	maxImportPagesPerPool = 1000
+	maxStagedPulls        = 100000
+	pullIDsPerSecond      = 1000
+	insertBatchSize       = 100
+)
+
+// All imports share this guard, including calls from different App instances.
+// Only the transaction holds it, so fetching cannot block another writer.
+var importWriter = make(chan struct{}, 1)
+
+type fetchImportPage func(ctx context.Context, next string, poolType int64) (request.GachaRecordListData, error)
+
+type stagedPool struct {
+	poolType int64
+	pages    int
+	records  []model.Record
+}
+
 func SyncRecords(gameUserInfo *GameUserInfo, callbacks ...func(ImportProgress)) (*SyncResult, error) {
+	return SyncRecordsContext(context.Background(), gameUserInfo, callbacks...)
+}
+
+func SyncRecordsContext(ctx context.Context, gameUserInfo *GameUserInfo, callbacks ...func(ImportProgress)) (*SyncResult, error) {
 	if gameUserInfo.GameServer == GameServerCN {
 		return nil, errors.New("the China client is not supported by Elmo Tracker")
 	}
+	ctx, cancel := context.WithTimeout(ctx, maxImportDuration)
+	defer cancel()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	poolTypes, err := GetGachaPoolTypeList(gameUserInfo.GameDataDir, string(gameUserInfo.GameServer))
+	if err != nil {
+		return nil, errors.New("failed to get gacha pool types")
+	}
+	poolMap, _, _ := GetGachaPoolMap(gameUserInfo.GameDataDir, string(gameUserInfo.GameServer))
+	client, err := request.NewHttpClient()
+	if err != nil {
+		return nil, errors.New("failed to initialize the history client")
+	}
+	defer client.CloseIdleConnections()
+	fetch := func(ctx context.Context, next string, poolType int64) (request.GachaRecordListData, error) {
+		return request.FetchGachaRecordList(ctx, client, gameUserInfo.GachaRecordUrl, gameUserInfo.GameAccessToken, next, poolType)
+	}
+	user := model.User{GameServer: string(gameUserInfo.GameServer), Uid: gameUserInfo.Uid, GameDataDir: gameUserInfo.GameDataDir}
+	return syncHistory(ctx, db.Engine, user, poolTypes, poolMap, fetch, callbacks...)
+}
+
+func syncHistory(ctx context.Context, engine *xorm.Engine, user model.User, poolTypes []int64, poolMap map[int64]GachaPoolInfo, fetch fetchImportPage, callbacks ...func(ImportProgress)) (*SyncResult, error) {
 	progress := func(stage string, pool int64, page, count int) {
 		for _, callback := range callbacks {
 			callback(ImportProgress{stage, pool, page, count})
 		}
 	}
 	progress("syncStarted", 0, 0, 0)
-	syncResult := SyncResult{
-		Server: string(gameUserInfo.GameServer),
-		Uid:    gameUserInfo.Uid,
-	}
 
-	// check if the user exists
-	cond := model.User{GameServer: string(gameUserInfo.GameServer), Uid: gameUserInfo.Uid} //double conditions prevent users from having the same UID on different servers.It seems highly improbable, but it does exist among the users registered at the start of different servers.
-	hasUser, err := db.Engine.Get(&cond)
+	var savedUser model.User
+	hasUser, err := engine.Context(ctx).Where("game_server = ? AND uid = ?", user.GameServer, user.Uid).Get(&savedUser)
 	if err != nil {
-		log.Error().Err(err).Msg("")
-		return nil, errors.New("Failed to query user")
+		return nil, fmt.Errorf("failed to read import account: %w", err)
 	}
-	var userId int64
-	user := model.User{
-		Uid:         gameUserInfo.Uid,
-		GameServer:  string(gameUserInfo.GameServer),
-		GameDataDir: gameUserInfo.GameDataDir,
-	}
-	if !hasUser {
-		_, err = db.Engine.Insert(&user)
-		if err != nil {
-			log.Error().Err(err).Msg("")
-			return nil, errors.New("Failed to insert user")
-		}
-		userId = user.Id
-	} else {
-		userId = cond.Id
-		_, err = db.Engine.ID(userId).Update(user)
-		if err != nil {
-			log.Error().Err(err).Msg("")
-			return nil, errors.New("Failed to update user")
-		}
-	}
-
-	// fetch gacha records from official server until it matches the latest local record
-	gachaPoolTypeList, err := GetGachaPoolTypeList(gameUserInfo.GameDataDir, string(gameUserInfo.GameServer))
-	if err != nil {
-		log.Error().Err(err).Msg("")
-		return nil, errors.New("Failed to get gacha pool type list")
-	}
-
-	poolMap, _, metadataErr := GetGachaPoolMap(gameUserInfo.GameDataDir, string(gameUserInfo.GameServer))
-	if metadataErr != nil {
-		log.Warn().Err(metadataErr).Msg("Using known banner IDs for sync summary")
-	}
-	for _, poolType := range gachaPoolTypeList {
+	staged := make([]stagedPool, 0, len(poolTypes))
+	remaining := maxStagedPulls
+	for _, poolType := range poolTypes {
 		progress("poolStarted", poolType, 0, 0)
-		latestLocalRecord := model.Record{
-			UserId:   userId,
-			PoolType: poolType,
-		}
-		_, err = db.Engine.Desc("id").Get(&latestLocalRecord)
-		if err != nil {
-			log.Error().Err(err).Msg("")
-			return nil, errors.New("Failed to query latest local record")
-		}
-
-		var incrementalRecordList []model.Record
-		var next string
-		page := 0
-	loopFetchingRemoteRecord:
-		for {
-			page++
-			remoteRecordList, err := request.FetchGachaRecordList(gameUserInfo.GachaRecordUrl, gameUserInfo.GameAccessToken, next, poolType)
+		var latest model.Record
+		if hasUser {
+			_, err = engine.Context(ctx).Where("user_id = ? AND pool_type = ?", savedUser.Id, poolType).Desc("timestamp").Get(&latest)
 			if err != nil {
-				log.Error().Err(err).Msg("")
-				return nil, errors.New("Failed to fetch gacha record list")
+				return nil, fmt.Errorf("failed to read latest pull: %w", err)
 			}
-			progress("pageFetched", poolType, page, len(remoteRecordList.RecordList))
-			for _, remoteRecord := range remoteRecordList.RecordList {
-				if remoteRecord.PoolId == latestLocalRecord.PoolId && remoteRecord.GachaTimestamp == latestLocalRecord.Timestamp && remoteRecord.ItemId == latestLocalRecord.ItemId {
-					break loopFetchingRemoteRecord
-				} else {
-					incrementalRecordList = append(incrementalRecordList, model.Record{
-						UserId:    userId,
-						PoolType:  poolType,
-						PoolId:    remoteRecord.PoolId,
-						ItemId:    remoteRecord.ItemId,
-						Timestamp: remoteRecord.GachaTimestamp,
-					})
-				}
+		}
+		pool, err := stagePool(ctx, poolType, latest.Timestamp, remaining, fetch, progress)
+		if err != nil {
+			return nil, fmt.Errorf("pool %d: %w", poolType, err)
+		}
+		remaining -= len(pool.records)
+		staged = append(staged, pool)
+	}
+
+	committed, err := commitHistory(ctx, engine, user, staged)
+	if err != nil {
+		return nil, err
+	}
+	result := &SyncResult{Server: user.GameServer, Uid: user.Uid}
+	for i, pool := range staged {
+		counts := make(map[int64]int)
+		for _, record := range committed[i] {
+			counts[DisplayPoolType(record.PoolType, record.PoolId, poolMap)]++
+		}
+		categories := make([]int64, 0, len(counts))
+		for category := range counts {
+			categories = append(categories, category)
+		}
+		slices.Sort(categories)
+		for _, category := range categories {
+			result.DiffList = append(result.DiffList, SyncDiff{PoolType: category, Count: counts[category]})
+		}
+		progress("poolFetched", pool.poolType, pool.pages, len(committed[i]))
+	}
+	progress("syncDone", 0, 0, 0)
+	return result, nil
+}
+
+func stagePool(ctx context.Context, poolType, cutoff int64, remaining int, fetch fetchImportPage, progress func(string, int64, int, int)) (stagedPool, error) {
+	pool := stagedPool{poolType: poolType}
+	seen := make(map[string]struct{})
+	var next string
+	previousTimestamp := int64(math.MaxInt64)
+	for page := 1; page <= maxImportPagesPerPool; page++ {
+		if err := ctx.Err(); err != nil {
+			return stagedPool{}, err
+		}
+		data, err := fetch(ctx, next, poolType)
+		if err != nil {
+			return stagedPool{}, err
+		}
+		if data.Next != "" {
+			if _, repeated := seen[data.Next]; repeated {
+				return stagedPool{}, errors.New("history returned a repeated page cursor")
 			}
-			if remoteRecordList.Next != "" {
-				next = remoteRecordList.Next
-			} else {
+			seen[data.Next] = struct{}{}
+		}
+		pool.pages = page
+		progress("pageFetched", poolType, page, 0)
+		for _, remote := range data.RecordList {
+			timestamp := remote.GachaTimestamp
+			if timestamp <= 0 || timestamp > (math.MaxInt64-(pullIDsPerSecond-1))/pullIDsPerSecond || timestamp > previousTimestamp {
+				return stagedPool{}, errors.New("history returned invalid pull timestamps or ordering")
+			}
+			previousTimestamp = timestamp
+			// Every page containing the newest saved second can contain more
+			// occurrences of the same pull. Stop at the first strictly older row.
+			if timestamp < cutoff {
+				return pool, nil
+			}
+			if len(pool.records) == remaining {
+				return stagedPool{}, errors.New("history exceeded the import pull limit")
+			}
+			pool.records = append(pool.records, model.Record{PoolType: poolType, PoolId: remote.PoolId, ItemId: remote.ItemId, Timestamp: timestamp})
+		}
+		if data.Next == "" {
+			return pool, nil
+		}
+		next = data.Next
+	}
+	return stagedPool{}, errors.New("history exceeded the page limit")
+}
+
+func commitHistory(ctx context.Context, engine *xorm.Engine, user model.User, staged []stagedPool) ([][]model.Record, error) {
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case importWriter <- struct{}{}:
+		defer func() { <-importWriter }()
+	}
+
+	tx := engine.NewSession().Context(ctx)
+	defer tx.Close()
+	if err := tx.Begin(); err != nil {
+		return nil, fmt.Errorf("failed to start import transaction: %w", err)
+	}
+	defer tx.Rollback()
+
+	// Look up the account and the overlap again under the writer guard.
+	// Another import may have committed while these pages were fetched.
+	var savedUser model.User
+	hasUser, err := tx.Where("game_server = ? AND uid = ?", user.GameServer, user.Uid).Get(&savedUser)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read import account: %w", err)
+	}
+	if hasUser {
+		user.Id = savedUser.Id
+		if user.GameDataDir != "" && user.GameDataDir != savedUser.GameDataDir {
+			if _, err := tx.ID(user.Id).Cols("game_data_dir").Update(&user); err != nil {
+				return nil, fmt.Errorf("failed to update import account: %w", err)
+			}
+		}
+	} else if _, err := tx.Insert(&user); err != nil {
+		return nil, fmt.Errorf("failed to save import account: %w", err)
+	}
+
+	added := make([][]model.Record, len(staged))
+	for i, pool := range staged {
+		if len(pool.records) == 0 {
+			continue
+		}
+		added[i], err = insertPoolPulls(tx, user.Id, pool)
+		if err != nil {
+			return nil, fmt.Errorf("pool %d: %w", pool.poolType, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("failed to commit import: %w", err)
+	}
+	return added, nil
+}
+
+type pullKey struct {
+	timestamp int64
+	bannerID  int64
+	itemID    int64
+}
+
+func keyForPull(record model.Record) pullKey {
+	return pullKey{record.Timestamp, record.PoolId, record.ItemId}
+}
+
+func insertPoolPulls(tx *xorm.Session, userID int64, pool stagedPool) ([]model.Record, error) {
+	newest := pool.records[0].Timestamp
+	oldest := pool.records[len(pool.records)-1].Timestamp
+	var saved []model.Record
+	if err := tx.Where("user_id = ? AND pool_type = ? AND timestamp BETWEEN ? AND ?", userID, pool.poolType, oldest, newest).Find(&saved); err != nil {
+		return nil, fmt.Errorf("failed to read saved pulls: %w", err)
+	}
+	occurrences := make(map[pullKey]int)
+	lastLocalID := make(map[int64]uint64)
+	for _, record := range saved {
+		occurrences[keyForPull(record)]++
+		base := uint64(record.Timestamp) * pullIDsPerSecond
+		if record.Id >= base && record.Id < base+pullIDsPerSecond {
+			lastLocalID[record.Timestamp] = max(lastLocalID[record.Timestamp], record.Id)
+		}
+	}
+
+	var added []model.Record
+	// Pages arrive newest first. Read them backwards both to preserve legacy
+	// insertion order and to match saved occurrences against the oldest pulls
+	// first when the upstream order is stable.
+	for i := len(pool.records) - 1; i >= 0; i-- {
+		record := pool.records[i]
+		key := keyForPull(record)
+		if occurrences[key] > 0 {
+			occurrences[key]--
+			continue
+		}
+		record.UserId = userID
+		added = append(added, record)
+	}
+	if len(added) == 0 {
+		return nil, nil
+	}
+	firstID := uint64(added[0].Timestamp) * pullIDsPerSecond
+	lastID := uint64(added[len(added)-1].Timestamp)*pullIDsPerSecond + pullIDsPerSecond - 1
+	var existing []model.Record
+	if err := tx.Distinct("id").Where("id BETWEEN ? AND ?", firstID, lastID).Find(&existing); err != nil {
+		return nil, fmt.Errorf("failed to read occupied pull IDs: %w", err)
+	}
+	used := make(map[uint64]struct{}, len(existing))
+	for _, record := range existing {
+		used[record.Id] = struct{}{}
+	}
+	for i := range added {
+		record := &added[i]
+		base := uint64(record.Timestamp) * pullIDsPerSecond
+		id := max(base, lastLocalID[record.Timestamp]+1)
+		for ; id < base+pullIDsPerSecond; id++ {
+			if _, exists := used[id]; !exists {
 				break
 			}
 		}
-		progress("poolFetched", poolType, page, len(incrementalRecordList))
-
-		// merge the incremental gacha records into the database
-		if len(incrementalRecordList) > 0 {
-			slices.Reverse(incrementalRecordList)
-			var lastTimestamp, order int64
-			for i, record := range incrementalRecordList {
-				if record.Timestamp != lastTimestamp {
-					order = 0
-				} else {
-					order++
-				}
-				virtualId, _ := strconv.ParseUint(fmt.Sprintf("%d%03d", record.Timestamp, order), 10, 64)
-				incrementalRecordList[i].Id = virtualId
-				lastTimestamp = record.Timestamp
-			}
-
-			_, err = db.Engine.Insert(&incrementalRecordList)
-			if err != nil {
-				log.Error().Err(err).Msg("")
-				return nil, errors.New("Failed to insert incremental record list")
-			}
-
-			log.Info().Str("server", string(gameUserInfo.GameServer)).Uint64("uid", gameUserInfo.Uid).Int64("poolType", poolType).Int("count", len(incrementalRecordList)).Msg("")
-
-			counts := make(map[int64]int)
-			for _, record := range incrementalRecordList {
-				counts[DisplayPoolType(record.PoolType, record.PoolId, poolMap)]++
-			}
-			categories := make([]int64, 0, len(counts))
-			for category := range counts {
-				categories = append(categories, category)
-			}
-			slices.Sort(categories)
-			for _, category := range categories {
-				syncResult.DiffList = append(syncResult.DiffList, SyncDiff{PoolType: category, Count: counts[category]})
-			}
+		if id == base+pullIDsPerSecond {
+			return nil, errors.New("history exhausted pull IDs for one second")
+		}
+		record.Id = id
+		lastLocalID[record.Timestamp] = id
+	}
+	for batch := range slices.Chunk(added, insertBatchSize) {
+		count, err := tx.Insert(&batch)
+		if err != nil {
+			return nil, fmt.Errorf("failed to save new pulls: %w", err)
+		}
+		if count != int64(len(batch)) {
+			return nil, errors.New("database saved an unexpected number of pulls")
 		}
 	}
-	progress("syncDone", 0, 0, 0)
-
-	return &syncResult, nil
+	return added, nil
 }

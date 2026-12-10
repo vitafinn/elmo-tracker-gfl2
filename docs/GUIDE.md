@@ -4,7 +4,9 @@
 
 ### Updating and existing accounts
 
-Select **Sync records** after making more pulls; reconnect if the saved connection has expired. Use the same UID and identification method to keep history together.
+Select **Sync records** after making more pulls. Reconnect if the saved connection has expired. Use the same UID and identification method to keep history together.
+
+An import saves the account and new pulls together after the history pages are fetched. If the connection stalls or the server repeats a page, the import stops and you can retry.
 
 The old generated-local-ID import option is no longer offered to new imports. Existing saved accounts remain readable, and saved legacy connections remain supported. Switching a legacy account to a real UID may create another account entry; automatic merging is not implemented.
 
@@ -18,7 +20,7 @@ Records are stored in `ElmoBeacon.db` in the app’s working folder. Connection 
 
 If a crash leaves Windows using `127.0.0.1:8899` as its proxy, restore your previous proxy settings in Windows Settings → Network & internet → Proxy. Do not change a work or school proxy configuration without knowing its previous settings.
 
-Enable **Show detailed import progress** to see capture stages, page counts, and record counts. This progress panel excludes tokens and request URLs; raw logs and technical errors still need review before sharing.
+The import screen shows the latest progress while records are being read. Enable **Show detailed import log** to see earlier stages, page numbers, and record counts. This panel omits tokens and request URLs. Review raw logs and technical errors before sharing.
 
 Automatic binary replacement from the original project’s update server is disabled. Download updates from this repository’s Releases page.
 
@@ -26,7 +28,7 @@ Automatic binary replacement from the original project’s update server is disa
 
 - Live capture still needs testing across Darkwinter and Haoplay regions. Compatibility paths are implemented; this is not a claim that every region has been tested.
 - The game may no longer supply older records. The app cannot recover history absent from the server and your local database.
-- Historical target choices are not supplied by the record API. Use **Edit target result** to correct labels you know are wrong; leave uncertain outcomes Unknown. A known loss followed by a guaranteed copy is counted as one recorded cost, even if you changed targets.
+- Custom and Reunion history omits which target you chose at the time. Choose **Review label** on a five-star pull to correct its result, or choose **Outcome unknown** when you’re unsure. A known loss followed by a guaranteed copy counts as one recorded cost, even if you changed targets.
 - The chart percentiles use interpolation between published thresholds, not an exact probability simulation or player leaderboard.
 - English and Simplified/Traditional Chinese cover the current UI. Older Japanese/Korean translations may fall back to English. Item names depend on installed game data.
 

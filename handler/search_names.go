@@ -4,14 +4,32 @@ import (
 	"ElmoBeacon/pb"
 	"ElmoBeacon/service"
 	"slices"
+	"strconv"
 	"strings"
+	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // Missing optional language files must not prevent history from loading.
-func searchLanguages(dir, server string, current map[int64]string) []map[int64]string {
+func searchLanguages(dir, server string, current map[int64]string, currentLocales ...string) []map[int64]string {
+	currentLocale := ""
+	if len(currentLocales) > 0 {
+		currentLocale = currentLocales[0]
+		switch currentLocale {
+		case "", "en":
+			currentLocale = "en"
+		case "zh-CN":
+			currentLocale = "zh-TW"
+		}
+	}
+	cn := string(service.GameServerCN)
 	languages := []map[int64]string{current}
-	for _, locale := range []string{"en", "zh-TW"} {
-		if names, err := service.GetLangDataMap(dir, server, locale); err == nil {
+	for _, alias := range []struct{ server, locale string }{{"", "en"}, {"", "zh-TW"}, {cn, ""}} {
+		if (alias.server == cn && server == cn) || (alias.server != cn && server != cn && alias.locale == currentLocale) {
+			continue
+		}
+		if names, err := service.GetLangDataMap(dir, alias.server, alias.locale); err == nil {
 			languages = append(languages, names)
 		}
 	}
@@ -31,4 +49,31 @@ func itemSearchNames(id int64, items map[int64]*pb.Item, languages []map[int64]s
 		}
 	}
 	return names
+}
+
+func localizedPullName(nameID int64, languages []map[int64]string) string {
+	for _, language := range languages {
+		if name := strings.TrimSpace(language[nameID]); name != "" {
+			return name
+		}
+	}
+	return ""
+}
+
+func pullRewardName(itemID int64, names []string) string {
+	if len(names) > 0 {
+		return names[0]
+	}
+	return "Unknown #" + strconv.FormatInt(itemID, 10)
+}
+
+// Normalize compatibility characters, case, spacing, and punctuation as in
+// record search. Decompose accents so plain keyboard input also matches them.
+func normalizePullQuery(value string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) || unicode.IsPunct(r) || unicode.IsMark(r) {
+			return -1
+		}
+		return unicode.ToLower(r)
+	}, norm.NFKD.String(value))
 }

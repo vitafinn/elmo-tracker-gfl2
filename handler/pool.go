@@ -3,6 +3,7 @@ package handler
 import (
 	"ElmoBeacon/db"
 	"ElmoBeacon/model"
+	"ElmoBeacon/pb"
 	"ElmoBeacon/service"
 	"slices"
 	"strconv"
@@ -13,24 +14,25 @@ import (
 )
 
 type DisplayRecord struct {
-	ID               string
-	ItemID           int64
-	ItemType         int64
-	PoolType         int64
-	BannerID         int64
-	BannerName       string
-	Outcome          string
-	Annotation       string
-	Name             string
-	SearchNames      []string
-	Icon             string
-	Count            int64
-	Timestamp        int64
-	IsMissing        bool
-	TargetKnown      bool
-	AcquisitionCount int64
-	PreviousLoss     *AcquisitionLoss
-	CostBasis        string
+	ID                string
+	ItemID            int64
+	ItemType          int64
+	PoolType          int64
+	BannerID          int64
+	BannerName        string
+	Outcome           string
+	Annotation        string
+	Name              string
+	SearchNames       []string
+	Icon              string
+	Count             int64
+	SequenceEstimated bool
+	Timestamp         int64
+	IsMissing         bool
+	TargetKnown       bool
+	AcquisitionCount  int64
+	PreviousLoss      *AcquisitionLoss
+	CostBasis         string
 }
 
 type PoolInfo struct {
@@ -42,6 +44,7 @@ type PoolInfo struct {
 	TargetAttempts   int64           `json:"targetAttempts"`
 	TargetWins       int64           `json:"targetWins"`
 	UnknownOutcomes  int64           `json:"unknownOutcomes"`
+	PityEstimated    bool            `json:"pityEstimated"`
 	StoredCount      int64           `json:"storedCount"`
 	RecordList       []DisplayRecord `json:"recordList"`
 	TotalCount       int64           `json:"totalCount"`
@@ -70,8 +73,8 @@ func getItemRank(id int64) int {
 		11037: true, 11040: true, 11043: true, 11046: true, 11049: true, 11052: true, 11055: true,
 	}
 
-	// Strict boundaries applied. Ignored items (like 9010) drop to bottom fallback.
-	if id >= 1000 && id < 2000 {
+	// Apply the existing doll pattern only within the known roster range.
+	if id >= 1001 && id <= 1041 {
 		if fourStarDolls[id] {
 			return 4
 		}
@@ -101,7 +104,6 @@ func getItemRank(id int64) int {
 			if fourStarWeapons11[id] {
 				return 4
 			}
-			return 3
 		}
 	}
 
@@ -116,107 +118,116 @@ func isStandard5Star(id int64) bool {
 	return std[id]
 }
 
-func (a *App) GetPoolInfo(userId, poolType int64) (poolInfo PoolInfo, err error) {
+func resolvePullRank(itemID int64, item *pb.Item, tableRanks map[int64]int, featured map[int64]struct{}) int {
+	if rank := int(item.GetRank()); rank >= 3 && rank <= 5 {
+		return rank
+	}
+	if rank := tableRanks[itemID]; rank >= 3 && rank <= 5 {
+		return rank
+	}
+	if _, found := featured[itemID]; found {
+		return 5
+	}
+	return getItemRank(itemID)
+}
+
+type pullMetadata struct {
+	items     map[int64]*pb.Item
+	pools     map[int64]service.GachaPoolInfo
+	ranks     map[int64]int
+	languages []map[int64]string
+}
+
+func (a *App) loadPullMetadata(userID int64) (model.User, pullMetadata, error) {
 	var user model.User
-	_, err = db.Engine.ID(userId).Get(&user)
+	found, err := db.Engine.ID(userID).Get(&user)
+	if err != nil {
+		return user, pullMetadata{}, err
+	}
+	if !found {
+		return user, pullMetadata{}, errors.New("user not found")
+	}
+	locale, err := a.GetSetting("lang")
+	if err != nil {
+		return user, pullMetadata{}, err
+	}
+
+	current, err := service.GetLangDataMap(user.GameDataDir, user.GameServer, locale)
+	if err != nil {
+		log.Warn().Err(err).Msg("Current language table unavailable")
+	}
+	items, err := service.GetItemDataMap(user.GameDataDir, user.GameServer)
+	if err != nil {
+		log.Warn().Err(err).Msg("Item table unavailable; using stored item IDs and rank fallbacks")
+	}
+	pools, ranks, err := service.GetGachaPoolMap(user.GameDataDir, user.GameServer)
+	if err != nil {
+		log.Warn().Err(err).Msg("Banner table unavailable; using stored banner IDs and rank fallbacks")
+	}
+	return user, pullMetadata{
+		items: items, pools: pools, ranks: ranks,
+		languages: searchLanguages(user.GameDataDir, user.GameServer, current, locale),
+	}, nil
+}
+
+func (a *App) GetPoolInfo(userID, poolType int64) (PoolInfo, error) {
+	user, metadata, err := a.loadPullMetadata(userID)
 	if err != nil {
 		return PoolInfo{}, err
 	}
-	lang := model.Setting{Key: "lang"}
-	_, err = db.Engine.Get(&lang)
-	if err != nil {
-		return PoolInfo{}, err
-	}
-
-	langDataMap, err := service.GetLangDataMap(user.GameDataDir, user.GameServer, lang.Value)
-	if err != nil {
-		log.Error().Err(err).Msg("")
-		return PoolInfo{}, errors.New("error occurred when get lang map")
-	}
-
-	itemDataMap, err := service.GetItemDataMap(user.GameDataDir, user.GameServer)
-	if err != nil {
-		log.Error().Err(err).Msg("")
-		return PoolInfo{}, errors.New("error occurred when get item map")
-	}
-
-	searchNames := searchLanguages(user.GameDataDir, user.GameServer, langDataMap)
 	dollIconMap, err := service.GetDollIconMap(user.GameDataDir, user.GameServer)
 	if err != nil {
-		log.Error().Err(err).Msg("")
-		return PoolInfo{}, errors.New("error occurred when get doll icon map")
+		log.Warn().Err(err).Msg("Doll icon table unavailable")
 	}
-
 	weaponIconMap, err := service.GetWeaponIconMap(user.GameDataDir, user.GameServer)
 	if err != nil {
-		log.Error().Err(err).Msg("")
-		return PoolInfo{}, errors.New("error occurred when get weapon icon map")
-	}
-
-	gachaPoolMap, tableRanks, err := service.GetGachaPoolMap(user.GameDataDir, user.GameServer)
-	if err != nil {
-		log.Error().Err(err).Msg("")
-		return PoolInfo{}, errors.New("error occurred when get gacha pool map")
+		log.Warn().Err(err).Msg("Weapon icon table unavailable")
 	}
 
 	var recordList []model.Record
-	err = db.Engine.OrderBy("id").Where("user_id = ? AND pool_type = ?", userId, service.APIPoolType(poolType)).Find(&recordList)
+	err = db.Engine.Asc("timestamp", "id").Where("user_id = ? AND pool_type = ?", userID, service.APIPoolType(poolType)).Find(&recordList)
 	if err != nil {
-		log.Error().Err(err).Msg("")
-		return PoolInfo{}, errors.New("error occurred when get user record list by poolType from db")
+		return PoolInfo{}, errors.Wrap(err, "load pool history")
 	}
 
+	var poolInfo PoolInfo
+	now := time.Now().Unix()
 	isSelector := service.APIPoolType(poolType) == 6 || service.APIPoolType(poolType) == 7
 	annotations := make(map[string]string)
 	if isSelector {
-		annotations, err = a.selectorAnnotations(userId)
+		annotations, err = a.selectorAnnotations(userID)
 		if err != nil {
 			return PoolInfo{}, err
 		}
 	}
 	periods := make(map[int64]*BannerPeriod)
 	if isSelector {
-		for id, metadata := range gachaPoolMap {
-			if service.DisplayPoolType(metadata.PoolType, id, gachaPoolMap) == poolType && metadata.StartTime <= time.Now().Unix() && metadata.EndTime >= time.Now().Unix() {
-				periods[id] = newBannerPeriod(id, metadata)
+		for id, banner := range metadata.pools {
+			if service.DisplayPoolType(banner.PoolType, id, metadata.pools) == poolType && banner.StartTime <= now && banner.EndTime >= now {
+				periods[id] = newBannerPeriod(id, banner)
 			}
 		}
 	}
 	if len(recordList) > 0 {
 		var displayRecordList []DisplayRecord
 		var count, judgeCount int64
-		var isPreMissing bool
+		var isPreMissing, sequenceEstimated bool
 		selectorHistory := make(selectorGuarantees)
-		selectorCounts := make(map[int64]int64)
 		var completedPulls int64
 
 		for _, record := range recordList {
-			if service.DisplayPoolType(record.PoolType, record.PoolId, gachaPoolMap) != poolType {
+			if service.DisplayPoolType(record.PoolType, record.PoolId, metadata.pools) != poolType {
 				continue
 			}
-			item, hasItemData := itemDataMap[record.ItemId]
-			if !hasItemData && !isSelector {
-				continue
-			}
-			rank := 0
-			if hasItemData {
-				rank = int(item.Rank)
-			}
-			if rank == 0 {
-				rank = tableRanks[record.ItemId]
-			}
-			if rank == 0 {
-				rank = getItemRank(record.ItemId)
-			}
-			if rank == 0 && !isSelector {
-				rank = 3
-			}
+			item := metadata.items[record.ItemId]
+			banner := metadata.pools[record.PoolId]
+			rank := resolvePullRank(record.ItemId, item, metadata.ranks, banner.UpItem)
 
 			var period *BannerPeriod
 			if isSelector {
 				period = periods[record.PoolId]
 				if period == nil {
-					period = newBannerPeriod(record.PoolId, gachaPoolMap[record.PoolId])
+					period = newBannerPeriod(record.PoolId, metadata.pools[record.PoolId])
 					periods[record.PoolId] = period
 				}
 				period.TotalCount++
@@ -224,17 +235,13 @@ func (a *App) GetPoolInfo(userId, poolType int64) (poolInfo PoolInfo, err error)
 			}
 			poolInfo.TotalCount++
 			if isSelector {
-				count = selectorCounts[record.PoolId]
+				count = period.TailCount
+				sequenceEstimated = period.PityEstimated
 			}
 			count++
 
 			if rank == 5 {
-				text := "Unknown #" + strconv.FormatInt(record.ItemId, 10)
-				if hasItemData && item.Name != nil {
-					if langText, hasLangData := langDataMap[item.Name.Id]; hasLangData {
-						text = langText
-					}
-				}
+				names := itemSearchNames(record.ItemId, metadata.items, metadata.languages)
 
 				poolInfo.Rank5Count++
 
@@ -267,13 +274,12 @@ func (a *App) GetPoolInfo(userId, poolType int64) (poolInfo PoolInfo, err error)
 					if !isPreMissing {
 						judgeCount++
 					}
-					info, known := gachaPoolMap[record.PoolId]
-					if known && len(info.UpItem) > 0 {
+					if len(banner.UpItem) > 0 {
 						targetKnown = true
-						_, isUp := info.UpItem[item.Id]
+						_, isUp := banner.UpItem[record.ItemId]
 						isMissing = !isUp
 					} else {
-						isMissing = isStandard5Star(item.Id)
+						isMissing = isStandard5Star(record.ItemId)
 					}
 					if isMissing {
 						poolInfo.MissingCount++
@@ -281,52 +287,59 @@ func (a *App) GetPoolInfo(userId, poolType int64) (poolInfo PoolInfo, err error)
 				}
 
 				icon := "Avatar_Head_Unknown_Spine.png"
-				if hasItemData && item.Type == 10 {
-					if i, hasIcon := dollIconMap[item.Id]; hasIcon {
+				if item.GetType() == 10 {
+					if i, hasIcon := dollIconMap[record.ItemId]; hasIcon {
 						icon = i
 					}
-				} else if hasItemData && item.Type == 20 {
-					if i, hasIcon := weaponIconMap[item.Id]; hasIcon {
+				} else if item.GetType() == 20 {
+					if i, hasIcon := weaponIconMap[record.ItemId]; hasIcon {
 						icon = i
 					}
 				}
 
 				displayRecordList = append(displayRecordList, DisplayRecord{
-					ID:          strconv.FormatUint(record.Id, 10),
-					ItemID:      record.ItemId,
-					ItemType:    int64(item.GetType()),
-					PoolType:    poolType,
-					BannerID:    record.PoolId,
-					BannerName:  langDataMap[gachaPoolMap[record.PoolId].NameID],
-					Outcome:     outcome,
-					Annotation:  annotation,
-					Name:        text,
-					SearchNames: itemSearchNames(record.ItemId, itemDataMap, searchNames),
-					Icon:        icon,
-					Count:       count,
-					Timestamp:   record.Timestamp,
-					IsMissing:   isMissing,
-					TargetKnown: targetKnown,
+					ID:                strconv.FormatUint(record.Id, 10),
+					ItemID:            record.ItemId,
+					ItemType:          int64(item.GetType()),
+					PoolType:          poolType,
+					BannerID:          record.PoolId,
+					BannerName:        localizedPullName(banner.NameID, metadata.languages),
+					Outcome:           outcome,
+					Annotation:        annotation,
+					Name:              pullRewardName(record.ItemId, names),
+					SearchNames:       names,
+					Icon:              icon,
+					Count:             count,
+					SequenceEstimated: sequenceEstimated,
+					Timestamp:         record.Timestamp,
+					IsMissing:         isMissing,
+					TargetKnown:       targetKnown,
 				})
 
 				isPreMissing = isMissing
 				count = 0
+				sequenceEstimated = false
 			} else if rank == 4 {
 				poolInfo.Rank4Count++
 			} else if rank == 3 {
 				poolInfo.Rank3Count++
+			} else {
+				poolInfo.UnknownRankCount++
+				sequenceEstimated = true
+				isPreMissing = false
+				if isSelector {
+					period.UnknownRankCount++
+					selectorHistory[record.PoolId] = "unknown"
+				}
 			}
 			if isSelector {
-				selectorCounts[record.PoolId] = count
 				period.TailCount = count
-				if rank == 0 {
-					poolInfo.UnknownRankCount++
-					period.UnknownRankCount++
-				}
+				period.PityEstimated = sequenceEstimated
 			}
 		}
 
 		poolInfo.StoredCount = count
+		poolInfo.PityEstimated = sequenceEstimated
 		if judgeCount > 0 {
 			poolInfo.MissingRate = float64(poolInfo.MissingCount) / float64(judgeCount)
 		}
@@ -352,10 +365,10 @@ func (a *App) GetPoolInfo(userId, poolType int64) (poolInfo PoolInfo, err error)
 	}
 
 	if isSelector {
-		finalizeSelectorPeriods(&poolInfo, periods, time.Now().Unix())
+		finalizeSelectorPeriods(&poolInfo, periods, now)
 		for i := range poolInfo.BannerPeriods {
 			period := &poolInfo.BannerPeriods[i]
-			period.Name = langDataMap[gachaPoolMap[period.ID].NameID]
+			period.Name = localizedPullName(metadata.pools[period.ID].NameID, metadata.languages)
 		}
 	}
 	return poolInfo, nil

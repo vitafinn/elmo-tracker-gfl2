@@ -5,13 +5,36 @@ const theme=useThemeStore()
 const visible=ref(false)
 const mode=ref(theme.appearance),size=ref(theme.textSize)
 const colors=ref({from:theme.gradientFrom,to:theme.gradientTo})
-const open=()=>{mode.value=theme.appearance;size.value=theme.textSize;colors.value={from:theme.gradientFrom,to:theme.gradientTo};visible.value=true}
-const apply=()=>{theme.updateAppearance(mode.value,size.value);theme.updateTheme(colors.value.from,colors.value.to);visible.value=false}
+const hideUnusedPools = ref(theme.hideUnusedPools)
+
+function open() {
+  mode.value = theme.appearance
+  size.value = theme.textSize
+  colors.value = {from: theme.gradientFrom, to: theme.gradientTo}
+  hideUnusedPools.value = theme.hideUnusedPools
+  visible.value = true
+}
+
+function apply() {
+  theme.updateAppearance(mode.value, size.value)
+  theme.updateTheme(colors.value.from, colors.value.to)
+  theme.updateHideUnusedPools(hideUnusedPools.value)
+  visible.value = false
+}
 </script>
 <template>
  <button class="header-control" style="--wails-draggable:no-drag" @click="open">{{ $t('appearance.title') }}</button>
  <el-dialog v-model="visible" class="import-dialog appearance-dialog" width="620" :title="$t('appearance.title')">
   <div class="import-guide">
+   <fieldset class="appearance-options"><legend>{{ $t('appearance.poolNavigation') }}</legend>
+    <label class="appearance-option pool-visibility-option" :class="{chosen: hideUnusedPools}">
+     <input v-model="hideUnusedPools" type="checkbox" aria-labelledby="hide-unused-pools-label" aria-describedby="hide-unused-pools-help">
+     <span>
+      <strong id="hide-unused-pools-label">{{ $t('appearance.hideUnusedPools') }}</strong>
+      <small id="hide-unused-pools-help">{{ $t('appearance.hideUnusedPoolsHelp') }}</small>
+     </span>
+    </label>
+   </fieldset>
    <p>{{ $t('appearance.description') }}</p>
    <fieldset class="appearance-options"><legend>{{ $t('appearance.palette') }}</legend>
     <label v-for="option in ['jade','slate','contrast']" :key="option" class="appearance-option" :class="{chosen:mode===option}">

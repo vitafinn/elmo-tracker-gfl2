@@ -11,8 +11,12 @@ const settings=()=>{flow.successVisible=false;flow.visible=true}
    <span class="sync-complete-icon" aria-hidden="true">✓</span>
    <p class="sync-complete-result" role="status">{{ flow.lastResult }}</p>
    <p>{{ $t('syncSuccess.done') }}</p>
-   <p :class="security.error?'guide-error':'detail-note'">{{ $t(security.error?'syncSuccess.cleanupFailed':security.removed?'syncSuccess.removed':security.status?.Certificate?.Trusted?'syncSuccess.kept':'syncSuccess.none') }}</p>
-   <p v-if="flow.error" class="guide-error" role="alert">{{ flow.error }}</p>
+   <p v-if="security.error" class="guide-error" role="status">{{ $t('syncSuccess.cleanupFailed') }}</p>
+   <p v-else-if="security.status" class="detail-note">{{ $t(security.removed ? 'syncSuccess.removed' : security.status.Certificate?.Trusted ? 'syncSuccess.kept' : 'syncSuccess.none') }}</p>
+   <div v-if="flow.refreshError" class="guide-error" role="alert">
+     <p>{{ $t('syncSuccess.refreshFailed') }}</p>
+     <details><summary>{{ $t('guide.technical') }}</summary><p class="break-all">{{ flow.refreshError }}</p></details>
+   </div>
   </div>
   <template #footer><div class="editor-actions"><button class="action-button primary-action" @click="view">{{ $t('syncSuccess.view') }}</button><button class="action-button" @click="settings">{{ $t('syncSuccess.settings') }}</button></div></template>
  </el-dialog>

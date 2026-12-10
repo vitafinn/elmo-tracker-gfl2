@@ -5,7 +5,7 @@ const props = defineProps({poolType: {type: Number, required: true}})
 const poolStore = usePoolStore()
 
 const handleClick = () => {
-  poolStore.poolType = props.poolType
+  poolStore.selectPool(props.poolType)
 }
 </script>
 

@@ -1,12 +1,12 @@
 <script setup lang="ts">
 const query = defineModel<string>({default:''})
-defineProps<{count:number}>()
+defineProps<{count?: number; allPulls?: boolean}>()
 </script>
 <template>
  <div class="record-search">
-  <label><span>{{ $t('recordSearch.label') }}</span><input v-model="query" type="search" :placeholder="$t('recordSearch.placeholder')"></label>
-  <button v-if="query" class="action-button" @click="query=''">{{ $t('recordSearch.clear') }}</button>
-  <p v-if="query" role="status">{{ $t('recordSearch.count',{count}) }}</p>
+  <label><span>{{ $t('recordSearch.label') }}</span><input v-model="query" type="search" :placeholder="$t(allPulls ? 'recordedPulls.placeholder' : 'recordSearch.placeholder')"></label>
+  <button v-if="query" type="button" class="action-button" @click="query=''; ($event.currentTarget as HTMLElement).parentElement?.querySelector('input')?.focus()">{{ $t('recordSearch.clear') }}</button>
+  <p v-if="query && count !== undefined" role="status">{{ $t('recordSearch.count',{count}) }}</p>
   <small>{{ $t('recordSearch.scope') }}</small>
  </div>
 </template>

@@ -32,7 +32,8 @@ func withAcquisitionCosts(records []DisplayRecord) []DisplayRecord {
 			record.CostBasis = "incomplete"
 		}
 		link := false
-		if hasPrevious && prev.ItemID != record.ItemID {
+		// An unidentified pull in this sequence could have consumed the guarantee.
+		if !record.SequenceEstimated && hasPrevious && prev.ItemID != record.ItemID {
 			if selector && prev.Outcome == "loss" && record.Outcome == "guaranteed" {
 				link = true
 				record.CostBasis = "recordedLoss"
@@ -51,6 +52,9 @@ func withAcquisitionCosts(records []DisplayRecord) []DisplayRecord {
 		if link {
 			record.AcquisitionCount += prev.Count
 			record.PreviousLoss = &AcquisitionLoss{ID: prev.ID, Name: prev.Name, Count: prev.Count, BannerID: prev.BannerID, BannerName: prev.BannerName}
+		}
+		if record.SequenceEstimated || (link && prev.SequenceEstimated) {
+			record.CostBasis = "unknownRarity"
 		}
 		result[i] = record
 		previous[key] = record

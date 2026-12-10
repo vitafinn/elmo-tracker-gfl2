@@ -54,3 +54,11 @@ test('percentiles interpolate within published values without inventing tails',(
   assert.equal(estimateChartPercentile(values[6]+1,values),null)
  }
 })
+
+test('rarity uncertainty only affects milestones using the uncertain copy',()=>{
+ const dolls=[doll(30),doll(50,{SequenceEstimated:true})]
+ assert.equal(compare(dolls,[],0,0).rarityEstimated,false)
+ assert.equal(compare(dolls,[],1,0).rarityEstimated,true)
+ const weapon=doll(20,{PoolType:4,CostBasis:'unknownRarity'})
+ assert.equal(compare(dolls,[weapon],0,1).rarityEstimated,true)
+})

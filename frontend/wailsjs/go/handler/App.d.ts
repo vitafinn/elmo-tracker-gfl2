@@ -21,7 +21,11 @@ export function GetOutfitInfo(arg1:number,arg2:number):Promise<handler.OutfitInf
 
 export function GetPoolInfo(arg1:number,arg2:number):Promise<handler.PoolInfo>;
 
+export function GetPoolNavigation(arg1:number):Promise<Array<handler.PoolNavigationItem>>;
+
 export function GetPoolTypes(arg1:number):Promise<Array<number>>;
+
+export function GetRecordedPulls(arg1:number,arg2:number,arg3:string,arg4:number):Promise<handler.RecordedPullPage>;
 
 export function GetSetting(arg1:string):Promise<string>;
 
@@ -44,7 +48,5 @@ export function SetSetting(arg1:string,arg2:string):Promise<void>;
 export function StartCaptureOS(arg1:string):Promise<void>;
 
 export function StopCaptureOS():Promise<void>;
-
-export function SyncRecordsOS():Promise<service.SyncResult>;
 
 export function UpdateTo(arg1:string):Promise<void>;

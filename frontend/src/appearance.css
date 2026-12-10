@@ -147,6 +147,11 @@ input[type=radio],input[type=checkbox] {accent-color:var(--ui-action);}
 .appearance-option:hover,.appearance-option.chosen {background:var(--ui-selected);border-color:var(--ui-action);}
 .appearance-option strong,.appearance-option small {display:block;}
 .appearance-option small {font-size:calc(13px * var(--text-scale));margin-top:4px;}
+.pool-visibility-option input {width:18px;height:18px;flex:none;}
+.pool-navigation-filter {margin:16px 8px 0;padding:14px 6px 0;border-top:1px solid var(--ui-border);color:var(--ui-muted);font-size:calc(14px * var(--text-scale));}
+.pool-navigation-filter button {min-height:32px;text-align:left;}
+.pool-empty-state {display:grid;justify-items:center;gap:12px;color:var(--ui-muted);}
+.pool-empty-state h1 {color:var(--ui-text);font-size:calc(24px * var(--text-scale));font-weight:650;}
 .palette-preview {display:flex;gap:3px;}
 .palette-preview i {display:block;width:10px;height:28px;border-radius:3px;background:#202a38;}
 .palette-preview i:nth-child(2) {background:#50617a;}.palette-preview i:nth-child(3) {background:#a8d4ff;}.palette-preview i:nth-child(4) {background:#f1f5fc;}

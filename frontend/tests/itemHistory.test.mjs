@@ -53,3 +53,12 @@ test('recorded selector loss is included without marking its cost estimated',()=
  assert.equal(stats.estimates,0)
  assert.equal(stats.unknown,0)
 })
+
+test('unknown rarity marks aggregate costs while preserving recorded counts',()=>{
+ for(const detail of [{SequenceEstimated:true},{CostBasis:'unknownRarity'}]) {
+  const stats=summarizeCopies([{Count:20,CostBasis:'direct',...detail}])
+  assert.equal(stats.rarityEstimated,true)
+  assert.equal(stats.acquisition,20)
+ }
+ assert.equal(summarizeCopies([{Count:20,CostBasis:'direct'}]).rarityEstimated,false)
+})

@@ -23,6 +23,7 @@ export function summarizeCopies(records: handler.DisplayRecord[]) {
     shortestSequence: records.length ? Math.min(...records.map(record=>record.Count)) : 0,
     longestSequence: records.length ? Math.max(...records.map(record=>record.Count)) : 0,
     highestRecord: records[costs.indexOf(Math.max(...costs))],
+    rarityEstimated: records.some(record=>record.SequenceEstimated || record.CostBasis==='unknownRarity'),
     estimates: records.filter(record=>['estimatedOutcome','carried'].includes(record.CostBasis)).length,
     unknown: records.filter(record=>['unknown','incomplete'].includes(record.CostBasis)).length}
 }

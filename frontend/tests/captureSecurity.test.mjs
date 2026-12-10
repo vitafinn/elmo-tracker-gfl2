@@ -8,8 +8,8 @@ import {renderToString} from '@vue/server-renderer'
 const source=fs.readFileSync(new URL('../src/components/CaptureSecurity.vue',import.meta.url),'utf8')
 const template=parse(source).descriptor.template.content.replace(' as HTMLInputElement','')
 const render=new Function('Vue',compile(template,{mode:'function',prefixIdentifiers:true}).code)(Vue)
-async function card(state={}) {
- const app=Vue.createSSRApp({render,setup:()=>({props:{},remove:()=>{},security:{status:null,busy:false,error:'',removed:false,removeAfterImport:true,...state}})})
+async function card(state={},props={}) {
+ const app=Vue.createSSRApp({render,setup:()=>({props,remove:()=>{},security:{status:null,busy:false,error:'',removed:false,removeAfterImport:true,...state}})})
  app.config.globalProperties.$t=key=>key
  return renderToString(app)
 }
@@ -25,5 +25,11 @@ test('active capture makes the stop effect explicit',async()=>{
 })
 test('cleanup failure remains visible separately from successful removal',async()=>{
  const html=await card({error:'Removal failed',status:{Active:false,Certificate:{Trusted:true}}})
- assert.match(html,/role="alert"/);assert.match(html,/Removal failed/);assert.doesNotMatch(html,/captureSecurity.removed/)
+ assert.match(html,/role="alert"/);assert.match(html,/<details><summary>guide\.technical<\/summary><p[^>]*>Removal failed/);assert.doesNotMatch(html,/captureSecurity.removed/)
+})
+test('post-import cleanup keeps the Windows prompt accessible while removal controls are locked',async()=>{
+ const html=await card({busy:true,status:{Active:false,Certificate:{Trusted:true}}},{locked:true})
+ assert.match(html,/<button[^>]*disabled[^>]*>captureSecurity\.removing<\/button>/)
+ assert.match(html,/captureSecurity\.removalPrompt/)
+ assert.match(html,/<button class="action-button">certificate\.showPrompt<\/button>/)
 })

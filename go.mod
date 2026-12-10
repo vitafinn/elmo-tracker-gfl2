@@ -9,8 +9,10 @@ require (
 	github.com/rs/zerolog v1.33.0
 	github.com/wailsapp/wails/v2 v2.10.1
 	golang.org/x/sys v0.42.0
+	golang.org/x/text v0.28.0
 	google.golang.org/protobuf v1.36.1
 	modernc.org/sqlite v1.34.4
+	xorm.io/builder v0.3.11-0.20220531020008-1bd24a7dc978
 	xorm.io/xorm v1.3.9
 )
 
@@ -50,14 +52,12 @@ require (
 	github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e // indirect
 	golang.org/x/crypto v0.41.0 // indirect
 	golang.org/x/net v0.43.0 // indirect
-	golang.org/x/text v0.28.0 // indirect
 	modernc.org/gc/v3 v3.0.0-20240107210532-573471604cb6 // indirect
 	modernc.org/libc v1.55.3 // indirect
 	modernc.org/mathutil v1.6.0 // indirect
 	modernc.org/memory v1.8.0 // indirect
 	modernc.org/strutil v1.2.0 // indirect
 	modernc.org/token v1.1.0 // indirect
-	xorm.io/builder v0.3.11-0.20220531020008-1bd24a7dc978 // indirect
 )
 
 // replace github.com/wailsapp/wails/v2 v2.9.2 => D:\Project\Go\pkg\mod

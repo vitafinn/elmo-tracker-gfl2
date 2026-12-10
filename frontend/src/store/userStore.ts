@@ -22,13 +22,16 @@ const getSettingUserId = async () => {
 export const useUserStore = defineStore('user', () => {
     const userId = ref<number>()
     const userList = ref<User[]>([])
+    let pendingSelectionSave = Promise.resolve()
 
     const updateUserId = async (newUserId: number) => {
-        await SetSetting("lastUserId", newUserId.toString()).then(() => {
-            userId.value = newUserId
+        userId.value = newUserId
+        pendingSelectionSave = pendingSelectionSave.then(async () => {
+            if (userId.value === newUserId) await SetSetting("lastUserId", newUserId.toString())
         }).catch(err => {
-            NotifyError('Error', err)
+            if (userId.value === newUserId) NotifyError('Error', err)
         })
+        await pendingSelectionSave
     }
 
     const updateUserList = async () => {

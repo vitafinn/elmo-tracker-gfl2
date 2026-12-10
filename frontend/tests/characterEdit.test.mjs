@@ -3,27 +3,262 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import ts from 'typescript'
 import {parse} from '@vue/compiler-sfc'
-const script=parse(fs.readFileSync(new URL('../src/components/CharacterDetails.vue',import.meta.url),'utf8')).descriptor.scriptSetup.content.replace(/^import .*$/gm,'')
-const js=ts.transpileModule(script,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None}}).outputText
-function harness(fail=false){
- const record={ID:'copy-2',ItemID:10,ItemType:20,Annotation:'auto'}
- const scroller={scrollTop:500},anchor={isConnected:true,getBoundingClientRect:()=>({top:200}),focus:()=>{anchor.focused=true}}
- const row={dataset:{copyId:'copy-2'},querySelector:()=>anchor}
- let resolve;const response=new Promise(r=>resolve=r)
- const deps={ref:value=>({value}),computed:fn=>({get value(){return fn()}}),watch:()=>{},nextTick:async()=>{},defineProps:()=>({record}),defineEmits:()=>()=>{},useUserStore:()=>({userId:1}),usePoolStore:()=>({loadError:false,updatePoolInfo:async()=>{}}),useI18n:()=>({t:key=>key,te:()=>true}),GetItemHistory:()=>response,GetDollWeaponHistory:async()=>null,SetSelectorOutcome:async()=>{if(fail)throw Error('save failed')},summarizeCopies:()=>({}),withFirstWeapon:()=>({}),outcomeKey:x=>x,oddsFor:()=> '50/50'}
- const api=new Function(...Object.keys(deps),js+';return {records,loading,content,startEdit,save,editing,savedCopy,failedCopy};')(...Object.values(deps))
- api.records.value=[record];api.content.value={closest:()=>scroller,querySelectorAll:()=>[row]};api.startEdit(record)
- return {api,record,resolve,anchor,scroller}
+import {computed as vueComputed, reactive, ref as vueRef, watch as vueWatch} from 'vue'
+import {createPinia, defineStore} from 'pinia'
+
+function setup(component, deps, bindings) {
+ const source=fs.readFileSync(new URL(`../src/components/${component}.vue`,import.meta.url),'utf8')
+ return runScript(parse(source).descriptor.scriptSetup.content, deps, `{${bindings}}`)
 }
-test('saving keeps details mounted and restores focus to the same copy',async()=>{
- const h=harness();const pending=h.api.save(h.record);await Promise.resolve();await Promise.resolve()
+
+function runScript(source, deps, result) {
+ const script=source.replace(/^import .*$/gm,'').replace(/^export /gm,'')
+ const js=ts.transpileModule(script,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None}}).outputText
+ return new Function(...Object.keys(deps),`${js};return ${result};`)(...Object.values(deps))
+}
+
+const ref=value=>({value})
+const computed=fn=>({get value(){return fn()}})
+
+function harness({review=false,fail=false,refreshFails=false}={}) {
+ const record={ID:'copy-2',ItemID:10,ItemType:10,PoolType:-6,Annotation:'',Outcome:'initial'}
+ const otherCopy={...record,ID:'copy-1'}
+ const scroller={scrollTop:500,scrollTo:({top})=>{scroller.scrollTop=top}}
+ const anchor={isConnected:true,getBoundingClientRect:()=>({top:200}),focus:()=>{anchor.focused=true}}
+ const row={dataset:{copyId:'copy-2'},querySelector:()=>review ? null : anchor}
+ const focus=[]
+ const calls=[]
+ const users={userId:1}
+ const pool={loadError:false,updatePoolInfo:async silent=>{calls.push(['refresh',silent]);pool.loadError=refreshFails}}
+ let resolve
+ const response=new Promise(r=>{resolve=r})
+ const api=setup('CharacterDetails',{
+  ref,computed,watch:(_,callback,options)=>{if(options?.immediate)callback()},nextTick:async()=>{},
+  defineProps:()=>({record,review}),defineEmits:()=>()=>{},useUserStore:()=>users,usePoolStore:()=>pool,
+  useI18n:()=>({t:key=>key,te:()=>true}),
+  GetItemHistory:(...args)=>{calls.push(['history',...args]);return response},
+  GetDollWeaponHistory:async()=>{calls.push(['weapon']);return null},
+  SetSelectorOutcome:async(...args)=>{calls.push(['save',...args]);if(fail)throw Error('save failed')},
+  summarizeCopies:()=>({}),withFirstWeapon:()=>({}),outcomeKey:x=>x,oddsFor:()=> '50/50'
+ },'records,loading,content,startEdit,save,editing,choice,visibleCopies,savedCopy,failedCopy,onDialogOpen,error,committed')
+ api.content.value={closest:()=>scroller,querySelectorAll:()=>[row],querySelector:selector=>({focus:()=>focus.push(selector)})}
+ return {api,record,otherCopy,resolve,anchor,scroller,focus,calls,users}
+}
+
+test('saving from details keeps the statistics mounted and returns focus to the same copy',async()=>{
+ const h=harness()
+ h.resolve([h.otherCopy,h.record]);await Promise.resolve();await Promise.resolve()
+ h.api.startEdit(h.record)
+ const pending=h.api.save(h.record);await Promise.resolve();await Promise.resolve()
  assert.equal(h.api.loading.value,false)
- assert.equal(h.api.records.value[0],h.record)
- h.resolve([h.record]);await pending
+ assert.deepEqual(h.api.visibleCopies.value,[h.otherCopy,h.record])
+ await pending
  assert.equal(h.api.savedCopy.value,'copy-2');assert.equal(h.api.editing.value,null)
  assert.equal(h.scroller.scrollTop,500);assert.equal(h.anchor.focused,true)
 })
-test('failed save preserves editor and places error beside the copy',async()=>{
- const h=harness(true);await h.api.save(h.record)
+
+test('direct Reunion review opens the exact copy immediately and refreshes its saved Unknown label',async()=>{
+ const h=harness({review:true})
+ assert.deepEqual(h.calls,[])
+ assert.deepEqual(h.api.visibleCopies.value,[h.record])
+ assert.equal(h.api.editing.value,'copy-2')
+ assert.equal(h.api.choice.value,'auto')
+ h.api.onDialogOpen()
+ assert.deepEqual(h.focus,['.review-context'])
+ assert.equal(h.scroller.scrollTop,0)
+ h.api.choice.value='unknown'
+ const saved={...h.record,Annotation:'unknown',Outcome:'unknown'}
+ const pending=h.api.save(h.record)
+ h.resolve([h.otherCopy,saved]);await pending
+ assert.deepEqual(h.calls,[['save',1,'copy-2','unknown'],['history',1,10],['refresh',true]])
+ assert.deepEqual(h.api.visibleCopies.value,[saved])
+ assert.equal(h.api.savedCopy.value,'copy-2');assert.equal(h.api.editing.value,null)
+ assert.equal(h.focus.at(-1),'.review-saved')
+})
+
+test('a rejected save preserves the direct editor and focuses the inline error',async()=>{
+ const h=harness({review:true,fail:true})
+ h.api.choice.value='loss'
+ await h.api.save(h.record)
+ assert.deepEqual(h.calls,[['save',1,'copy-2','loss']])
+ assert.equal(h.api.choice.value,'loss')
  assert.equal(h.api.editing.value,'copy-2');assert.equal(h.api.failedCopy.value,'copy-2');assert.equal(h.api.savedCopy.value,null)
+ assert.equal(h.api.committed.value,false)
+ assert.match(h.api.error.value,/save failed/)
+ assert.equal(h.focus.at(-1),'.outcome-editor [role="alert"]')
+})
+
+test('a stats refresh failure keeps the chosen label available for retry',async()=>{
+ const h=harness({review:true,refreshFails:true})
+ h.api.choice.value='guaranteed'
+ const pending=h.api.save(h.record)
+ h.resolve([{...h.record,Annotation:'guaranteed',Outcome:'guaranteed'}]);await pending
+ assert.equal(h.api.choice.value,'guaranteed')
+ assert.equal(h.api.editing.value,'copy-2');assert.equal(h.api.failedCopy.value,'copy-2');assert.equal(h.api.savedCopy.value,null)
+ assert.equal(h.focus.at(-1),'.outcome-editor [role="alert"]')
+})
+
+test('an incomplete history refresh keeps the exact copy open and reports a refresh failure',async()=>{
+ const h=harness({review:true})
+ h.api.choice.value='unknown'
+ const pending=h.api.save(h.record)
+ h.resolve([h.otherCopy]);await pending
+ assert.equal(h.api.committed.value,true)
+ assert.equal(h.api.editing.value,'copy-2')
+ assert.equal(h.api.failedCopy.value,'copy-2')
+ assert.equal(h.api.savedCopy.value,null)
+ assert.deepEqual(h.api.visibleCopies.value,[h.record])
+})
+
+test('an account switch during a save stops the old review from refreshing or showing feedback',async()=>{
+ const h=harness({review:true})
+ const pending=h.api.save(h.record)
+ h.users.userId=2
+ await pending
+ assert.deepEqual(h.calls,[['save',1,'copy-2','auto']])
+ assert.equal(h.api.savedCopy.value,null)
+ assert.equal(h.api.failedCopy.value,null)
+ assert.deepEqual(h.focus,[])
+})
+
+test('search reopens a matching disclosure that a user previously collapsed',()=>{
+ let searchChanged
+ const api=setup('SelectorStats',{
+  ref,computed,watch:(_,callback,options)=>{assert.equal(options?.flush,'post');searchChanged=callback},
+  defineProps:()=>({info:{}}),defineEmits:()=>()=>{},useI18n:()=>({t:key=>key,locale:ref('en')})
+ },'history')
+ const disclosure={open:false}
+ api.history.value={querySelectorAll:()=>[disclosure]}
+ searchChanged('same doll')
+ assert.equal(disclosure.open,true)
+ disclosure.open=false
+ searchChanged('')
+ assert.equal(disclosure.open,false)
+ searchChanged('same doll')
+ assert.equal(disclosure.open,true)
+})
+
+function poolHarness(userId, getNavigation) {
+ const users = reactive({userId})
+ const values = new Map()
+ const localStorage = {getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value)}
+ const document = {documentElement: {dataset: {}, style: {setProperty() {}}}}
+ const source = name => fs.readFileSync(new URL(`../src/store/${name}.ts`, import.meta.url), 'utf8')
+ const pinia = createPinia()
+ const useThemeStore = runScript(source('themeStore'), {defineStore, ref: vueRef, localStorage, document}, 'useThemeStore')
+ const theme = useThemeStore(pinia)
+ const calls = []
+ const usePoolStore = runScript(source('poolStore'), {
+  defineStore, ref: vueRef, computed: vueComputed, watch: vueWatch,
+  useUserStore: () => users, useThemeStore: () => theme,
+  GetPoolNavigation: id => { calls.push(['navigation', id]); return getNavigation(id) },
+  GetPoolInfo: async (id, type) => { calls.push(['pool', id, type]); return {id, type} },
+  GetOutfitInfo: async (id, type) => { calls.push(['outfit', id, type]); return {id, type} },
+  NotifyError: () => {}
+ }, 'usePoolStore')
+ return {users, theme, calls, localStorage, useThemeStore, pools: usePoolStore(pinia)}
+}
+
+const navItem = (poolType, unused = false) => ({poolType, unused})
+const settled = () => new Promise(resolve => setImmediate(resolve))
+
+test('pool navigation preserves a visible choice, filters locally and refreshes selector and Outfit details', async () => {
+ let items = [navItem(1), navItem(-6), navItem(9), navItem(10, true)]
+ const {pools, calls, theme} = poolHarness(1, async () => items)
+ await pools.updatePoolInfo()
+ assert.deepEqual(calls, [['navigation', 1], ['pool', 1, 1]])
+ assert.deepEqual(pools.poolTypes, [1, -6, 9])
+ assert.equal(pools.hiddenPoolCount, 1)
+ pools.selectPool(-6)
+ await settled()
+ await pools.updatePoolInfo(true)
+ assert.deepEqual(calls.slice(2), [['pool', 1, -6], ['navigation', 1], ['pool', 1, -6]])
+ theme.updateHideUnusedPools(false)
+ assert.equal(pools.poolType, -6)
+ assert.equal(pools.hiddenPoolCount, 0)
+ pools.selectPool(10)
+ await settled()
+ assert.deepEqual(pools.outfitInfo, {id: 1, type: 10})
+ assert.equal(pools.poolInfo, undefined)
+ theme.updateHideUnusedPools(true)
+ await settled()
+ assert.equal(pools.poolType, 1)
+ assert.deepEqual(calls.slice(5), [['outfit', 1, 10], ['pool', 1, 1]])
+ items = [navItem(1, true), navItem(9), navItem(10)]
+ await pools.updatePoolInfo()
+ assert.deepEqual(pools.poolTypes, [9, 10])
+ assert.equal(pools.poolType, 9)
+ assert.deepEqual(calls.slice(-2), [['navigation', 1], ['outfit', 1, 9]])
+})
+
+test('all-hidden and first-run states avoid detail calls and Show all restores the first pool', async () => {
+ const {pools, users, theme, calls, localStorage, useThemeStore} = poolHarness(0, async () => [navItem(9, true), navItem(1, true)])
+ await pools.updatePoolInfo()
+ assert.deepEqual(calls, [])
+ users.userId = 1
+ await pools.updatePoolInfo()
+ assert.deepEqual(calls, [['navigation', 1]])
+ assert.deepEqual(pools.poolTypes, [])
+ assert.equal(pools.hiddenPoolCount, 2)
+ assert.equal(pools.poolType, undefined)
+ const sidebar = setup('AppMain', {
+  ref: vueRef, nextTick: async () => {}, usePoolStore: () => pools, useThemeStore: () => theme, useUserStore: () => users
+ }, 'showAllPools,content')
+ let focused = false
+ sidebar.content.value = {focus: () => { focused = true }}
+ await sidebar.showAllPools()
+ assert.equal(focused, true)
+ assert.equal(localStorage.getItem('hideUnusedPools'), 'false')
+ assert.equal(useThemeStore(createPinia()).hideUnusedPools, false)
+ assert.equal(pools.poolType, 9)
+ assert.deepEqual(calls, [['navigation', 1], ['outfit', 1, 9]])
+})
+
+test('same-account refresh keeps the current dashboard and failed switches never show a previous account', async () => {
+ let result = Promise.resolve([navItem(1), navItem(-6)])
+ const {pools, users, calls} = poolHarness(1, () => result)
+ await pools.updatePoolInfo()
+ let finishOld
+ result = new Promise(resolve => { finishOld = resolve })
+ const old = pools.updatePoolInfo(true)
+ assert.deepEqual(pools.poolTypes, [1, -6])
+ assert.deepEqual(pools.poolInfo, {id: 1, type: 1})
+ assert.equal(pools.loading, false)
+ users.userId = 2
+ assert.deepEqual(pools.poolTypes, [])
+ assert.equal(pools.poolInfo, undefined)
+ result = Promise.reject(Error('account 2 unavailable'))
+ await pools.updatePoolInfo()
+ finishOld([navItem(9)])
+ await old
+ assert.equal(pools.loadError, true)
+ assert.deepEqual(pools.poolTypes, [])
+ assert.deepEqual(calls, [['navigation', 1], ['pool', 1, 1], ['navigation', 1], ['navigation', 2]])
+ result = Promise.resolve([navItem(10)])
+ await pools.updatePoolInfo()
+ assert.equal(pools.loadError, false)
+ assert.deepEqual(pools.outfitInfo, {id: 2, type: 10})
+ result = Promise.reject(Error('refresh unavailable'))
+ await pools.updatePoolInfo()
+ assert.equal(pools.loadError, true)
+ assert.deepEqual(pools.poolTypes, [10])
+ assert.deepEqual(pools.outfitInfo, {id: 2, type: 10})
+})
+
+test('settings stage the checkbox until Apply and reopening discards a canceled edit', () => {
+ const {theme, localStorage} = poolHarness(undefined, async () => [])
+ const panel = setup('ButtonColorPalette', {ref: vueRef, useThemeStore: () => theme}, 'open,apply,visible,hideUnusedPools')
+ assert.equal(theme.hideUnusedPools, true)
+ panel.open()
+ panel.hideUnusedPools.value = false
+ panel.visible.value = false
+ assert.equal(theme.hideUnusedPools, true)
+ assert.equal(localStorage.getItem('hideUnusedPools'), null)
+ panel.open()
+ assert.equal(panel.hideUnusedPools.value, true)
+ panel.hideUnusedPools.value = false
+ panel.apply()
+ assert.equal(theme.hideUnusedPools, false)
+ assert.equal(localStorage.getItem('hideUnusedPools'), 'false')
+ assert.equal(panel.visible.value, false)
 })

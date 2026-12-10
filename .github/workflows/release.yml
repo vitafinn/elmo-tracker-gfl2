@@ -3,9 +3,8 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version, for example 0.2.3'
+        description: 'Release version without the v prefix, for example 0.2.4'
         required: true
-        default: '0.2.3'
 permissions:
   contents: read
 jobs:

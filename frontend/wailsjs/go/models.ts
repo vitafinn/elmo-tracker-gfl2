@@ -33,6 +33,7 @@ export namespace handler {
 	    rank5Avg: number;
 	    rank5Spent: number;
 	    tailCount: number;
+	    pityEstimated: boolean;
 	    targetAttempts: number;
 	    targetWins: number;
 	    unknownOutcomes: number;
@@ -56,6 +57,7 @@ export namespace handler {
 	        this.rank5Avg = source["rank5Avg"];
 	        this.rank5Spent = source["rank5Spent"];
 	        this.tailCount = source["tailCount"];
+	        this.pityEstimated = source["pityEstimated"];
 	        this.targetAttempts = source["targetAttempts"];
 	        this.targetWins = source["targetWins"];
 	        this.unknownOutcomes = source["unknownOutcomes"];
@@ -75,6 +77,7 @@ export namespace handler {
 	    SearchNames: string[];
 	    Icon: string;
 	    Count: number;
+	    SequenceEstimated: boolean;
 	    Timestamp: number;
 	    IsMissing: boolean;
 	    TargetKnown: boolean;
@@ -100,6 +103,7 @@ export namespace handler {
 	        this.SearchNames = source["SearchNames"];
 	        this.Icon = source["Icon"];
 	        this.Count = source["Count"];
+	        this.SequenceEstimated = source["SequenceEstimated"];
 	        this.Timestamp = source["Timestamp"];
 	        this.IsMissing = source["IsMissing"];
 	        this.TargetKnown = source["TargetKnown"];
@@ -299,6 +303,7 @@ export namespace handler {
 	    targetAttempts: number;
 	    targetWins: number;
 	    unknownOutcomes: number;
+	    pityEstimated: boolean;
 	    storedCount: number;
 	    recordList: DisplayRecord[];
 	    totalCount: number;
@@ -327,6 +332,7 @@ export namespace handler {
 	        this.targetAttempts = source["targetAttempts"];
 	        this.targetWins = source["targetWins"];
 	        this.unknownOutcomes = source["unknownOutcomes"];
+	        this.pityEstimated = source["pityEstimated"];
 	        this.storedCount = source["storedCount"];
 	        this.recordList = this.convertValues(source["recordList"], DisplayRecord);
 	        this.totalCount = source["totalCount"];
@@ -342,6 +348,82 @@ export namespace handler {
 	        this.missingRate = source["missingRate"];
 	    }
 	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+	export class PoolNavigationItem {
+	    poolType: number;
+	    unused: boolean;
+
+	    static createFrom(source: any = {}) {
+	        return new PoolNavigationItem(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.poolType = source["poolType"];
+	        this.unused = source["unused"];
+	    }
+	}
+
+	export class RecordedPull {
+	    id: string;
+	    itemId: number;
+	    name: string;
+	    rank: number;
+	    bannerId: number;
+	    bannerName: string;
+	    timestamp: number;
+
+	    static createFrom(source: any = {}) {
+	        return new RecordedPull(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.itemId = source["itemId"];
+	        this.name = source["name"];
+	        this.rank = source["rank"];
+	        this.bannerId = source["bannerId"];
+	        this.bannerName = source["bannerName"];
+	        this.timestamp = source["timestamp"];
+	    }
+	}
+	export class RecordedPullPage {
+	    records: RecordedPull[];
+	    total: number;
+	    page: number;
+	    pageSize: number;
+
+	    static createFrom(source: any = {}) {
+	        return new RecordedPullPage(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.records = this.convertValues(source["records"], RecordedPull);
+	        this.total = source["total"];
+	        this.page = source["page"];
+	        this.pageSize = source["pageSize"];
+	    }
+
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;

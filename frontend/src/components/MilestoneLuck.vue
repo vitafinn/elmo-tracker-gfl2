@@ -30,7 +30,8 @@ const percentileText=computed(()=>!result.value?'':result.value.percentile===nul
   <div class="milestone-result" aria-live="polite">
    <template v-if="result">
     <strong>V{{ level }}{{ rank ? `R${rank}` : '' }} · {{ t('guide.pulls',{count:result.cost}) }}</strong>
-    <p v-if="result.unknown" class="detail-note">{{ t('milestoneLuck.unknown') }}</p>
+    <p v-if="result.rarityEstimated" class="detail-note">{{ t('uncertainty.milestone') }}</p>
+    <p v-else-if="result.unknown" class="detail-note">{{ t('milestoneLuck.unknown') }}</p>
     <template v-else>
      <p><span class="milestone-badge" :class="result.reference?'reference':result.band">{{ t(`milestoneLuck.${result.reference?'reference':result.band}`) }}</span> <span v-if="result.estimated" class="detail-note">{{ t('milestoneLuck.estimated') }}</span></p>
      <div class="percentile-summary">

@@ -21,7 +21,7 @@ func TestSearchNamesUseSharedItemKey(t *testing.T) {
 
 func TestSearchMissingLanguageFilesKeepCurrentNames(t *testing.T) {
 	current := map[int64]string{42: "Qiongjiu"}
-	got := searchLanguages(t.TempDir(), "us", current)
+	got := searchLanguages(t.TempDir(), "us", current, "en")
 	if len(got) != 1 || got[0][42] != "Qiongjiu" {
 		t.Fatal(got)
 	}

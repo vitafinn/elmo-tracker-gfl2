@@ -2,9 +2,9 @@
 import {computed} from 'vue'
 import {useI18n} from 'vue-i18n'
 import {timingEstimate} from '../utils/luck'
-const props=defineProps<{poolType:number,count:number,expanded?:boolean}>()
+const props=defineProps<{poolType:number,count:number,expanded?:boolean,uncertain?:boolean}>()
 const {t}=useI18n()
-const estimate=computed(()=>timingEstimate(props.poolType,props.count))
+const estimate=computed(()=>props.uncertain ? null : timingEstimate(props.poolType,props.count))
 const scale=computed(()=>{
  const e=estimate.value;if(!e)return null
  const threshold=(p:number)=>{for(let n=1;n<=e.hard;n++){if((timingEstimate(props.poolType,n)?.percentile || 0)>=p)return 100*n/e.hard}return 100}
@@ -14,7 +14,11 @@ const scale=computed(()=>{
 const explanation=computed(()=>estimate.value ? t('luck.percentile',{percent:estimate.value.percentile.toFixed(1),count:props.count}) : t('luck.unavailable'))
 </script>
 <template>
- <span v-if="!expanded" class="timing-badge" :class="estimate ? `timing-${estimate.band}` : 'timing-unknown'" :title="explanation + ' ' + t('luck.assumption')">
+ <div v-if="uncertain && expanded" class="timing-detail">
+  <strong>{{ t('uncertainty.timing') }}</strong><p>{{ t('uncertainty.timingDetail') }}</p>
+ </div>
+ <span v-else-if="uncertain" class="timing-badge timing-unknown" :title="t('uncertainty.timingDetail')">{{ t('uncertainty.timing') }}</span>
+ <span v-else-if="!expanded" class="timing-badge" :class="estimate ? `timing-${estimate.band}` : 'timing-unknown'" :title="explanation + ' ' + t('luck.assumption')">
   <span aria-hidden="true" class="timing-dot"></span>{{ estimate ? t(`luck.${estimate.band}`) : t('luck.unrated') }}<span class="timing-context">{{ t('luck.timing') }}</span>
  </span>
  <div v-else class="timing-detail">

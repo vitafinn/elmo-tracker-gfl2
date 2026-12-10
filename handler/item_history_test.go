@@ -3,9 +3,15 @@ package handler
 import (
 	"ElmoBeacon/db"
 	"ElmoBeacon/model"
+	"ElmoBeacon/pb"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
+
+	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
 	"xorm.io/xorm"
 	"xorm.io/xorm/names"
 )
@@ -80,6 +86,201 @@ func TestInstalledCharacterHistory(t *testing.T) {
 		}
 		if i > 0 && compareHistoryRecords(weapon.Records[i-1], record) > 0 {
 			t.Fatal("weapon history not chronological")
+		}
+	}
+}
+
+func newPullTestUser(t *testing.T) (*xorm.Engine, model.User) {
+	t.Helper()
+	engine, err := xorm.NewEngine("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine.SetMaxOpenConns(1)
+	engine.SetMapper(names.GonicMapper{})
+	previous := db.Engine
+	db.Engine = engine
+	t.Cleanup(func() { db.Engine = previous; engine.Close() })
+	if err := engine.Sync(new(model.User), new(model.Record), new(model.Setting)); err != nil {
+		t.Fatal(err)
+	}
+	user := model.User{GameDataDir: t.TempDir(), GameServer: "us"}
+	if _, err := engine.Insert(&user); err != nil {
+		t.Fatal(err)
+	}
+	return engine, user
+}
+
+func writePullTable(t *testing.T, user model.User, name string, data []byte) {
+	t.Helper()
+	dir := filepath.Join(user.GameDataDir, "Table")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, name+".bytes"), append(make([]byte, 4), data...), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRecordedPullsSearchAndPagination(t *testing.T) {
+	engine, user := newPullTestUser(t)
+	tables := map[string]proto.Message{
+		"ItemData": &pb.ItemData{Units: []*pb.Item{
+			{Id: 1001, Rank: 4, Name: &pb.LanguageStringData{Id: 42}},
+			{Id: 10101, Rank: 3, Name: &pb.LanguageStringData{Id: 43}},
+		}},
+		"LangPackageTableEnusData": &pb.LangPackageTableEnusData{Units: []*pb.LangPackageTableEnus{{Id: 42, Content: "Écho—Unit"}}},
+		"LangPackageTableZhtcData": &pb.LangPackageTableZhtcData{Units: []*pb.LangPackageTableZhtc{{Id: 42, Content: "回音人形"}}},
+		"LangPackageTableJajpData": &pb.LangPackageTableJajpData{Units: []*pb.LangPackageTableJajp{{Id: 42, Content: "エコー"}}},
+	}
+	for name, table := range tables {
+		data, err := proto.Marshal(table)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writePullTable(t, user, name, data)
+	}
+	if _, err := engine.Insert(&model.Setting{Key: "lang", Value: "ja"}); err != nil {
+		t.Fatal(err)
+	}
+
+	records := []model.Record{
+		{Id: 1, UserId: user.Id, PoolType: 6, PoolId: 10, ItemId: 1001, Timestamp: 1},
+		{Id: 54, UserId: user.Id, PoolType: 6, PoolId: 252001, ItemId: 1001, Timestamp: 200},
+		{Id: 55, UserId: user.Id + 1, PoolType: 6, PoolId: 10, ItemId: 1001, Timestamp: 300},
+	}
+	for id := uint64(2); id <= 53; id++ {
+		records = append(records, model.Record{Id: id, UserId: user.Id, PoolType: 6, PoolId: 10, ItemId: 10101, Timestamp: 100})
+	}
+	records[3].ItemId = 9010
+	records[3].Timestamp = 101
+	if _, err := engine.Insert(&records); err != nil {
+		t.Fatal(err)
+	}
+
+	app := NewApp()
+	first, err := app.GetRecordedPulls(user.Id, 6, "", -1)
+	if err != nil || first.Page != 1 || first.PageSize != 50 || first.Total != 53 || len(first.Records) != 50 {
+		t.Fatalf("first page: %+v, %v", first, err)
+	}
+	if row := first.Records[0]; row.ID != "2" || row.ItemID != 9010 || row.Rank != 0 {
+		t.Fatalf("unknown pull: %+v", row)
+	}
+	for i, row := range first.Records[1:] {
+		if row.ID != strconv.Itoa(53-i) || row.Rank != 3 {
+			t.Fatalf("tied pulls sorted incorrectly at %d: %+v", i, row)
+		}
+	}
+	last, err := app.GetRecordedPulls(user.Id, 6, "", 99)
+	if err != nil || last.Page != 2 || len(last.Records) != 3 || last.Records[2].ID != "1" {
+		t.Fatalf("last page: %+v, %v", last, err)
+	}
+	for _, query := range []string{"ＥＣＨＯ unit", "回音", "エコー", "１００１"} {
+		got, err := app.GetRecordedPulls(user.Id, 6, query, 2)
+		if err != nil || got.Total != 1 || got.Page != 1 || len(got.Records) != 1 || got.Records[0].ID != "1" || got.Records[0].Name != "エコー" || got.Records[0].Rank != 4 {
+			t.Fatalf("search %q: %+v, %v", query, got, err)
+		}
+	}
+	reunion, err := app.GetRecordedPulls(user.Id, -6, "回音", 1)
+	if err != nil || reunion.Total != 1 || reunion.Records[0].ID != "54" {
+		t.Fatalf("Reunion: %+v, %v", reunion, err)
+	}
+	encoded, err := json.Marshal(reunion)
+	const want = `{"records":[{"id":"54","itemId":1001,"name":"エコー","rank":4,"bannerId":252001,"bannerName":"","timestamp":200}],"total":1,"page":1,"pageSize":50}`
+	if err != nil || string(encoded) != want {
+		t.Fatalf("bridge JSON: %s, %v", encoded, err)
+	}
+	empty, err := app.GetRecordedPulls(user.Id, 6, "no match", 99)
+	if err != nil || empty.Page != 1 || empty.Total != 0 || empty.Records == nil {
+		t.Fatalf("empty page: %+v, %v", empty, err)
+	}
+	if _, err := app.GetRecordedPulls(user.Id, 9, "", 1); err == nil {
+		t.Fatal("expected outfit category to be rejected")
+	}
+}
+
+func TestPoolStatsAndAcquisitionWithMissingItemTable(t *testing.T) {
+	engine, user := newPullTestUser(t)
+	// A banner has rank evidence and a featured item absent from the item table.
+	var banner []byte
+	for _, field := range []struct{ tag, value uint64 }{{1, 10}, {4, 3}} {
+		banner = protowire.AppendVarint(protowire.AppendTag(banner, protowire.Number(field.tag), protowire.VarintType), field.value)
+	}
+	banner = protowire.AppendString(protowire.AppendTag(banner, 22, protowire.BytesType), "4:21101,5:21105")
+	banner = protowire.AppendString(protowire.AppendTag(banner, 27, protowire.BytesType), "5:21105:21106")
+	writePullTable(t, user, "GachaData", protowire.AppendBytes(protowire.AppendTag(nil, 1, protowire.BytesType), banner))
+
+	itemIDs := []int64{21101, 9010, 1015, 21105, 1015, 9010, 21106, 9010}
+	records := make([]model.Record, 0, len(itemIDs))
+	for i, id := range itemIDs {
+		records = append(records, model.Record{Id: uint64(i + 1), UserId: user.Id, PoolType: 3, PoolId: 10, ItemId: id, Timestamp: 100})
+	}
+	if _, err := engine.Insert(&records); err != nil {
+		t.Fatal(err)
+	}
+	app := NewApp()
+	info, err := app.GetPoolInfo(user.Id, 3)
+	if err != nil || info.TotalCount != 8 || info.Rank5Count != 4 || info.Rank4Count != 1 || info.Rank3Count != 0 || info.UnknownRankCount != 3 || info.StoredCount != 1 || !info.PityEstimated || info.MissingCount != 2 {
+		t.Fatalf("pool stats: %+v, %v", info, err)
+	}
+	featured := info.RecordList[2]
+	if featured.ID != "4" || !featured.TargetKnown || featured.IsMissing || featured.SequenceEstimated || featured.Count != 1 {
+		t.Fatalf("featured membership and reset: %+v", featured)
+	}
+	history, err := app.GetItemHistory(user.Id, 21105)
+	if err != nil || len(history) != 1 || history[0].CostBasis != "unknownRarity" || history[0].AcquisitionCount != 4 || history[0].PreviousLoss == nil {
+		t.Fatalf("estimated loss cost: %+v, %v", history, err)
+	}
+	history, err = app.GetItemHistory(user.Id, 21106)
+	if err != nil || len(history) != 1 || history[0].CostBasis != "unknownRarity" || history[0].AcquisitionCount != 2 || history[0].PreviousLoss != nil || !history[0].SequenceEstimated {
+		t.Fatalf("unknown intervening pull: %+v, %v", history, err)
+	}
+	page, err := app.GetRecordedPulls(user.Id, 3, "9010", 1)
+	if err != nil || page.Total != 3 || page.Records[0].Rank != 0 {
+		t.Fatalf("missing metadata search: %+v, %v", page, err)
+	}
+}
+
+func TestSelectorUnknownRarityIsolatedByBanner(t *testing.T) {
+	engine, user := newPullTestUser(t)
+	fixtures := []struct{ banner, item int64 }{
+		{10, 9010}, {11, 1015}, {10, 1021}, {10, 1025}, {11, 9010},
+		{10, 1027}, {12, 9010},
+	}
+	records := make([]model.Record, 0, len(fixtures))
+	for i, fixture := range fixtures {
+		records = append(records, model.Record{Id: uint64(i + 1), UserId: user.Id, PoolType: 6, PoolId: fixture.banner, ItemId: fixture.item, Timestamp: 100})
+	}
+	if _, err := engine.Insert(&records); err != nil {
+		t.Fatal(err)
+	}
+	app := NewApp()
+	if err := app.SetSelectorOutcome(user.Id, "2", "loss"); err != nil {
+		t.Fatal(err)
+	}
+	// The loss on banner 11 is followed by an unidentified pull before its next five-star.
+	if _, err := engine.Insert(&model.Record{Id: 8, UserId: user.Id, PoolType: 6, PoolId: 11, ItemId: 1028, Timestamp: 101}); err != nil {
+		t.Fatal(err)
+	}
+	info, err := app.GetPoolInfo(user.Id, 6)
+	if err != nil || info.TotalCount != 8 || info.UnknownRankCount != 3 || info.PendingPity != 1 || !info.PityEstimated || len(info.BannerPeriods) != 3 {
+		t.Fatalf("selector stats: %+v, %v", info, err)
+	}
+	byID := make(map[string]DisplayRecord)
+	for _, row := range info.RecordList {
+		byID[row.ID] = row
+	}
+	for _, id := range []string{"3", "8"} {
+		if got := byID[id]; got.Outcome != "unknown" || !got.SequenceEstimated || got.Count != 2 {
+			t.Fatalf("selector assumed a guarantee over unknown rarity: %+v", got)
+		}
+	}
+	if got := byID["6"]; got.SequenceEstimated || got.Count != 1 {
+		t.Fatalf("unrelated uncertainty leaked into a completed sequence: %+v", got)
+	}
+	for _, p := range info.BannerPeriods {
+		if p.UnknownRankCount != 1 || p.PityEstimated != (p.ID == 12) {
+			t.Fatalf("banner pity: %+v", p)
 		}
 	}
 }

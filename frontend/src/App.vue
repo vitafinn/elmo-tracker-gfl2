@@ -5,7 +5,6 @@ import AppFooter from "./components/AppFooter.vue";
 import {useLangStore} from "./store/langStore.ts";
 import {useUserStore} from "./store/userStore.ts";
 import {usePoolStore} from "./store/poolStore.ts";
-import {useThemeStore} from "./store/themeStore.ts";
 import {useImportStore} from './store/importStore';
 import {computed, onBeforeMount, onMounted, onBeforeUnmount, watch} from "vue";
 import zhCN from 'element-plus/es/locale/lang/zh-cn';
@@ -20,23 +19,30 @@ const controlsLocale = computed(()=>langStore.lang==='zh-CN'?zhCN:langStore.lang
 const userStore = useUserStore()
 const poolStore = usePoolStore()
 const flow = useImportStore()
-useThemeStore()
+let initialized = false
 
 onBeforeMount(async () => {
   await langStore.init()
   await userStore.init()
-  await poolStore.init()
+  initialized = true
+  await poolStore.updatePoolInfo()
 })
 
-watch(() => [langStore.lang, userStore.userId, poolStore.poolType], async () => {
-  await poolStore.updatePoolInfo()
+watch(() => userStore.userId, () => {
+  if (initialized) void poolStore.updatePoolInfo()
+})
+watch(() => langStore.lang, () => {
+  if (initialized) void poolStore.refreshDetails()
 })
 let expiryTimer: ReturnType<typeof setInterval> | undefined
 let stopProgress: (()=>void) | undefined
 onMounted(() => {
   stopProgress=EventsOn('importProgress',(event:any)=>flow.addProgress(event))
   expiryTimer = setInterval(() => {
-    if ((poolStore.poolInfo || poolStore.outfitInfo) && [6,7,-6,-7,9,10].includes(poolStore.poolType)) void poolStore.updatePoolInfo(true)
+    const type = poolStore.poolType
+    if (type !== undefined && [6,7,-6,-7,9,10].includes(type) && (poolStore.poolInfo || poolStore.outfitInfo)) {
+      void poolStore.updatePoolInfo(true)
+    }
   }, 30000)
 })
 onBeforeUnmount(() => { if (expiryTimer) clearInterval(expiryTimer);stopProgress?.() })
@@ -44,7 +50,7 @@ onBeforeUnmount(() => { if (expiryTimer) clearInterval(expiryTimer);stopProgress
 
 <template>
   <el-config-provider :locale="controlsLocale">
-  <div class="h-dvh w-dvw flex flex-col" 
+  <div class="h-dvh w-dvw flex flex-col"
        :style="{ background: `linear-gradient(to bottom, var(--theme-from), var(--theme-to))` }">
     <AppHeader/>
     <AppMain/>

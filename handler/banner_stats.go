@@ -18,6 +18,7 @@ type BannerPeriod struct {
 	Rank5Avg         float64 `json:"rank5Avg"`
 	Rank5Spent       float64 `json:"rank5Spent"`
 	TailCount        int64   `json:"tailCount"`
+	PityEstimated    bool    `json:"pityEstimated"`
 	TargetAttempts   int64   `json:"targetAttempts"`
 	TargetWins       int64   `json:"targetWins"`
 	UnknownOutcomes  int64   `json:"unknownOutcomes"`
@@ -29,11 +30,13 @@ func newBannerPeriod(id int64, info service.GachaPoolInfo) *BannerPeriod {
 }
 func finalizeSelectorPeriods(info *PoolInfo, periods map[int64]*BannerPeriod, now int64) {
 	info.StoredCount = 0
+	info.PityEstimated = false
 	var total, drops, completed int64
 	for _, period := range periods {
 		total += period.TotalCount
 		drops += period.Rank5Count
 		completed += period.CompletedPulls
+		info.PityEstimated = info.PityEstimated || period.PityEstimated
 		period.Status = "unknown"
 		switch {
 		case period.EndTime > 0 && now > period.EndTime:

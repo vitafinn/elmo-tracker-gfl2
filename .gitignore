@@ -28,6 +28,7 @@ __pycache__/
 build/db_export/
 build/wails-cached.exe
 build/release/
+build/release-verification/
 ElmoBeacon/
 save_gacha_info - Copy.py
 build/privacy-preview/

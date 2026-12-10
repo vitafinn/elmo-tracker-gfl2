@@ -6,6 +6,11 @@ export const useThemeStore = defineStore('theme', () => {
   const savedAppearance=localStorage.getItem('appearance')
   const appearance=ref(savedAppearance && ['jade','slate','contrast'].includes(savedAppearance) ? savedAppearance : 'jade')
   const textSize=ref(localStorage.getItem('textSize') === 'large' ? 'large' : 'comfortable')
+  const hideUnusedPools=ref(localStorage.getItem('hideUnusedPools') !== 'false')
+  const updateHideUnusedPools=(hide:boolean)=>{
+    localStorage.setItem('hideUnusedPools', String(hide))
+    hideUnusedPools.value=hide
+  }
   const apply=()=>{
     const root=document.documentElement
     root.dataset.appearance=appearance.value
@@ -25,5 +30,5 @@ export const useThemeStore = defineStore('theme', () => {
     localStorage.setItem('themeFrom',from);localStorage.setItem('themeTo',to);apply()
   }
   apply()
-  return {gradientFrom,gradientTo,appearance,textSize,updateTheme,updateAppearance}
+  return {gradientFrom,gradientTo,appearance,textSize,hideUnusedPools,updateTheme,updateAppearance,updateHideUnusedPools}
 })
