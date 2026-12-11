@@ -1,6 +1,12 @@
 import extra from './zh-CN-extra'
 export default {
     ...extra,
+    release: {
+        current: '当前版本 {version}',
+        releases: '发布版本',
+        available: '有可用更新',
+        availableVersion: '有可用更新：{version}。打开发布页面'
+    },
     window: {
         title: "Elmo Tracker"
     },

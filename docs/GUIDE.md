@@ -4,7 +4,9 @@
 
 ### Updating and existing accounts
 
-Select **Sync records** after making more pulls. Reconnect if the saved connection has expired. Use the same UID and identification method to keep history together.
+Select **Update pull history** in the header after making more pulls. A reusable connection opens **Review account** immediately. If setup opens, reconnect through Access Record in the game and return to the tracker for account review. Use the same UID and identification method to keep history together.
+
+A saved connection is separate from the pull database. If its UID or region differs from the history you’re viewing, the tracker blocks the update and shows both accounts. Reconnect the selected account or explicitly switch to the connected account if it already has a saved history. To start a separate history, choose **Add another account** from the UID menu in the header and connect that account in the game.
 
 An import saves the account and new pulls together after the history pages are fetched. If the connection stalls or the server repeats a page, the import stops and you can retry.
 
@@ -14,15 +16,15 @@ The old generated-local-ID import option is no longer offered to new imports. Ex
 
 Capture temporarily uses a local HTTPS proxy and a certificate trusted for the current Windows user. Before installation, compare the name and thumbprint shown in the app with the Windows confirmation. Windows cannot independently validate this local CA; the warning remains visible. A matching thumbprint identifies the certificate, not the publisher. The app decrypts only explicitly listed game record hosts, plus the Darkwinter webshop API in webshop mode. Other HTTPS traffic is tunneled without decryption. Upstream TLS certificates are verified. These host limits are enforced by the app; Windows root trust itself is broader. The app shows the certificate folder during setup. `ca.crt` is the public certificate; `ca.key` is its private signing key. Keep the key private and do not attach it to bug reports.
 
-**Remove certificate trust after a successful import** is on by default. You can also open **Import records → Capture settings → Remove certificate trust** at any time. Removal stops capture, restores the previous proxy settings, and removes only the matching certificate from the current user’s root store. It keeps your records and local certificate files. A valid saved connection can sync without this certificate; a new capture requires installation again. If import fails or is cancelled, use the manual removal button. Other app copies or certificate stores may require separate removal through certmgr.msc. New certificates use **Elmo Tracker Local Capture CA**; valid certificates from earlier versions retain their identity.
+**Remove certificate trust after a successful import** is on by default. To remove trust manually, open **Update pull history** and select **Remove certificate trust** under **Capture settings**. If account review opens first, select **Reconnect game history** to reach those settings. Removal stops capture, restores the previous proxy settings, and removes only the matching certificate from the current user’s root store. It keeps your records and local certificate files. A valid saved connection can sync without this certificate; a new capture requires installation again. If import fails or is cancelled, use the manual removal button. Other app copies or certificate stores may require separate removal through certmgr.msc. New certificates use **Elmo Tracker Local Capture CA**; valid certificates from earlier versions retain their identity.
 
 Records are stored in `ElmoBeacon.db` in the app’s working folder. Connection files can contain session credentials. **Do not upload databases, game logs, capture URLs, tokens, `gacha_session_info.json`, `gacha_auth_details.json`, or `ca.key` in bug reports.** Crop or redact UIDs from screenshots.
 
 If a crash leaves Windows using `127.0.0.1:8899` as its proxy, restore your previous proxy settings in Windows Settings → Network & internet → Proxy. Do not change a work or school proxy configuration without knowing its previous settings.
 
-The import screen shows the latest progress while records are being read. Enable **Show detailed import log** to see earlier stages, page numbers, and record counts. This panel omits tokens and request URLs. Review raw logs and technical errors before sharing.
+The import screen shows the latest progress while records are being read. **Show detailed import log** is on by default and shows earlier stages, page numbers, and record counts. You can turn it off from the update dialog, including during account setup. This panel omits tokens and request URLs. Review raw logs and technical errors before sharing.
 
-Automatic binary replacement from the original project’s update server is disabled. Download updates from this repository’s Releases page.
+Select **Releases** in the header to open the release page. When a newer version is available, the button reads **Update available**. Close the tracker and back up `ElmoBeacon.db` before replacing the executable.
 
 ## Preview limitations
 

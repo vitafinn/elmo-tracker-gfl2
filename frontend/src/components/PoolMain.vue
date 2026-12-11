@@ -12,11 +12,9 @@ import PoolRecord from "./PoolRecord.vue";
 import SelectorStats from "./SelectorStats.vue";
 import OutfitStats from "./OutfitStats.vue";
 import {useUserStore} from '../store/userStore';
-import {useImportStore} from '../store/importStore';
 
 const poolStore = usePoolStore()
 const users = useUserStore()
-const flow = useImportStore()
 const emit = defineEmits<{ 'show-all-pools': [] }>()
 const selection = ref<{record: handler.DisplayRecord; review: boolean} | null>(null)
 const selectRecord = (record: handler.DisplayRecord, review = false) => {
@@ -80,7 +78,6 @@ function turnPage(step: -1 | 1, event: MouseEvent) {
       <h1>{{ $t('guide.welcome') }}</h1>
       <p>{{ $t('guide.welcomeBody') }}</p>
       <ol><li>{{ $t('guide.welcome1') }}</li><li>{{ $t('guide.welcome2') }}</li><li>{{ $t('guide.welcome3') }}</li></ol>
-      <el-button type="primary" @click="flow.visible = true">{{ $t('guide.firstImport') }}</el-button>
     </section>
     <header v-else-if="poolStore.poolType !== undefined" class="page-heading">
       <p class="eyebrow">{{ $t('dashboard.overview') }}</p>
@@ -194,7 +191,7 @@ function turnPage(step: -1 | 1, event: MouseEvent) {
       <p role="status">{{ $t(poolStore.loading ? 'guide.loading' : poolStore.loadError ? 'guide.loadFailed' : 'guide.noRecords') }}</p>
       <button v-if="poolStore.loadError && !poolStore.loading" type="button" class="text-link mt-2" @click="poolStore.updatePoolInfo()">{{ $t('guide.retry') }}</button>
     </div>
-    <CharacterDetails :record="selection?.record ?? null" :review="selection?.review" @close="selection=null"/>
+    <CharacterDetails :record="selection?.record ?? null" :review="selection?.review" @details="selectRecord($event)" @close="selection=null"/>
   </div>
 </template>
 

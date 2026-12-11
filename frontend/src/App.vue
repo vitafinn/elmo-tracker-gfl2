@@ -10,8 +10,6 @@ import {computed, onBeforeMount, onMounted, onBeforeUnmount, watch} from "vue";
 import zhCN from 'element-plus/es/locale/lang/zh-cn';
 import zhTW from 'element-plus/es/locale/lang/zh-tw';
 import en from 'element-plus/es/locale/lang/en';
-import ImportSuccess from './components/ImportSuccess.vue';
-import ImportConfirmation from './components/ImportConfirmation.vue';
 import {EventsOn} from '../wailsjs/runtime/runtime';
 
 const langStore = useLangStore()
@@ -56,8 +54,6 @@ onBeforeUnmount(() => { if (expiryTimer) clearInterval(expiryTimer);stopProgress
     <AppMain/>
     <AppFooter/>
   </div>
-  <ImportConfirmation/>
-  <ImportSuccess/>
   </el-config-provider>
 </template>
 

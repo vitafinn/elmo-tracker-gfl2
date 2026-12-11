@@ -9,7 +9,7 @@ import {summarizeCopies,withFirstWeapon,outcomeKey,oddsFor} from '../utils/itemH
 import PullTiming from './PullTiming.vue'
 import MilestoneLuck from './MilestoneLuck.vue'
 const props = defineProps<{record:handler.DisplayRecord | null; review?:boolean}>()
-const emit = defineEmits<{close:[]}>()
+const emit = defineEmits<{close:[]; details:[record:handler.DisplayRecord]}>()
 const users=useUserStore(), pools=usePoolStore()
 const {t,te}=useI18n()
 const records=ref<handler.DisplayRecord[]>([])
@@ -22,7 +22,8 @@ const locate=async()=>{
  element?.scrollIntoView({block:'center',behavior:'instant'})
  element?.focus({preventScroll:true})
 }
-const weapon=ref<handler.DollWeaponHistory|null>(null), weaponError=ref('')
+const weaponLookup=ref<{status:'ready'; history:handler.DollWeaponHistory|null} | {status:'error'; message:string} | null>(null)
+const weapon=computed(()=>weaponLookup.value?.status==='ready' ? weaponLookup.value.history : null)
 const loading=ref(false), error=ref(''), saving=ref(false)
 const committed=ref(false)
 const editing=ref<string|null>(null), choice=ref('auto')
@@ -41,8 +42,9 @@ const load=async(background=false, expectedCopy?:string)=>{
     const refreshed=history.status==='fulfilled' && (!expectedCopy || !!history.value?.some(pull=>pull.ID===expectedCopy))
     if(history.status==='rejected') error.value=String(history.reason)
     else if(refreshed) records.value=history.value || []
-    if(related.status==='fulfilled') {weapon.value=related.value;weaponError.value=''}
-    else {weapon.value=null;weaponError.value=String(related.reason)}
+    weaponLookup.value=related.status==='fulfilled'
+      ? {status:'ready',history:related.value}
+      : {status:'error',message:String(related.reason)}
     return refreshed
   }
   catch(err) { if(request===generation) error.value=String(err) }
@@ -53,6 +55,8 @@ const reviewCopy=computed(() => props.review && props.record
  : null)
 const visibleCopies=computed(() => reviewCopy.value ? [reviewCopy.value] : records.value)
 const totals=computed(()=>summarizeCopies(records.value))
+const pullsRange = (low: number, high: number) => low === high
+  ? t('guide.pulls', {count:low}) : t('acquisition.range', {low, high})
 const paired=computed(()=>withFirstWeapon(records.value,weapon.value?.Records || []))
 const weaponRarityEstimated=computed(()=>totals.value.rarityEstimated || weaponCoverage.value.rarityEstimated)
 const weaponCoverage=computed(()=>summarizeCopies((weapon.value?.Records || []).slice(0,paired.value.v6r6!==null ? 6 : 1)))
@@ -77,7 +81,7 @@ const startEdit=(record:handler.DisplayRecord)=>{
 }
 watch(()=>[props.record?.ID,props.review,users.userId],()=>{
  generation++
- records.value=[]; weapon.value=null; weaponError.value=''; loading.value=false
+ records.value=[]; weaponLookup.value=null; loading.value=false
  editing.value=null; clearFeedback()
  if(reviewCopy.value) startEdit(reviewCopy.value)
  else void load()
@@ -138,6 +142,15 @@ const save=async(record:handler.DisplayRecord)=>{
   }
  }
 }
+const openDetails=async(record:handler.DisplayRecord)=>{
+ if(saving.value)return
+ emit('details',record)
+ await nextTick()
+ if(!props.review && props.record?.ID===record.ID){
+  showSummary()
+  content.value?.querySelector<HTMLElement>('.detail-scope')?.focus({preventScroll:true})
+ }
+}
 const close=(done?:()=>void)=>{if(saving.value)return;generation++;emit('close');done?.()}
 </script>
 <template>
@@ -145,7 +158,7 @@ const close=(done?:()=>void)=>{if(saving.value)return;generation++;emit('close')
   <div class="character-content" ref="content">
    <template v-if="!review">
    <p v-if="selectedIndex>=0" class="detail-note">{{ t('copyLocation.selected',{number:selectedIndex+1,total:records.length}) }}</p>
-   <p class="detail-scope">{{ t('character.scope') }}</p>
+   <p class="detail-scope" tabindex="-1">{{ t('character.scope') }}</p>
    <p v-if="loading" role="status">{{ t('guide.loading') }}</p>
    <template v-else-if="records.length">
     <div class="character-metrics">
@@ -158,10 +171,19 @@ const close=(done?:()=>void)=>{if(saving.value)return;generation++;emit('close')
     <section class="cost-overview">
       <div class="cost-legend"><span><i class="direct-swatch"></i>{{ t('acquisition.direct') }} <strong>{{ totals.pulls }}</strong></span><span><i class="loss-swatch"></i>{{ t('acquisition.losses') }} <strong>{{ totals.lossPulls }}</strong></span></div>
       <div v-if="totals.acquisition" class="cost-bar" role="img" :aria-label="t('acquisition.split',{direct:totals.pulls,loss:totals.lossPulls,total:totals.acquisition})"><span class="direct-segment" :style="{width:100*totals.pulls/totals.acquisition+'%'}"></span><span class="loss-segment" :style="{width:100*totals.lossPulls/totals.acquisition+'%'}"></span></div>
-      <div class="cost-extremes"><span>{{ t('acquisition.cheapest') }} <strong>{{ t('guide.pulls',{count:totals.cheapest}) }}</strong></span><span>{{ t('acquisition.highest') }} <strong>{{ t('guide.pulls',{count:totals.highest}) }}</strong></span></div>
-      <p v-if="totals.highestRecord?.PreviousLoss" class="detail-note mt-3">{{ t('acquisition.highestBreakdown',{loss:totals.highestRecord.PreviousLoss.Count,name:totals.highestRecord.PreviousLoss.Name,sequence:totals.highestRecord.Count,target:record?.Name,total:totals.highest}) }}</p>
-      <p v-if="totals.highestRecord?.PreviousLoss && !['linked','recordedLoss'].includes(totals.highestRecord.CostBasis)" class="detail-note">{{ t(`acquisition.basis.${totals.highestRecord.CostBasis}`) }}</p>
-      <div class="cost-extremes mt-3"><span>{{ t('acquisition.shortestSequence') }} <strong>{{ t('guide.pulls',{count:totals.shortestSequence}) }}</strong></span><span>{{ t('acquisition.longestSequence') }} <strong>{{ t('guide.pulls',{count:totals.longestSequence}) }}</strong></span></div>
+      <dl class="cost-ranges">
+        <div><dt>{{ t('acquisition.costRange') }}</dt><dd>{{ pullsRange(totals.cheapest, totals.highest) }}</dd></div>
+        <div><dt>{{ t('acquisition.sequenceRange') }}</dt><dd>{{ pullsRange(totals.shortestSequence, totals.longestSequence) }}</dd></div>
+      </dl>
+      <section v-if="totals.highestRecord?.PreviousLoss" class="highest-copy-cost">
+        <h4>{{ t('acquisition.highestCopy') }}</h4>
+        <dl>
+          <div><dt>{{ t('acquisition.previousLoss') }} · <strong>{{ totals.highestRecord.PreviousLoss.Name }}</strong></dt><dd>{{ t('guide.pulls', {count:totals.highestRecord.PreviousLoss.Count}) }}</dd></div>
+          <div><dt>{{ t('acquisition.obtained') }} · <strong>{{ record?.Name }}</strong></dt><dd>{{ t('guide.pulls', {count:totals.highestRecord.Count}) }}</dd></div>
+          <div class="highest-copy-total"><dt>{{ t('acquisition.highestTotal') }}</dt><dd>{{ t('guide.pulls', {count:totals.highest}) }}</dd></div>
+        </dl>
+        <p v-if="!['linked','recordedLoss'].includes(totals.highestRecord.CostBasis)" class="detail-note">{{ t('acquisition.basis.' + totals.highestRecord.CostBasis) }}</p>
+      </section>
     </section>
     <section v-if="isDoll" class="weapon-panel">
       <header class="weapon-heading"><h3>{{ t('weapon.title') }}</h3><span class="detail-note" v-if="weapon?.ItemID">{{ t('weapon.source') }}</span></header>
@@ -192,8 +214,12 @@ const close=(done?:()=>void)=>{if(saving.value)return;generation++;emit('close')
         </template>
         <p v-else class="detail-note">{{ t('weapon.noRecords') }}</p>
       </template>
-      <template v-else-if="weaponError"><p>{{ t('weapon.failed') }}</p><button class="action-button" @click="load()">{{ t('guide.retry') }}</button></template>
-      <p v-else class="detail-note">{{ t('weapon.noLink') }}</p>
+      <div v-else-if="weaponLookup?.status==='error'" class="weapon-error">
+        <p role="alert">{{ t('weapon.failed') }}</p>
+        <button type="button" class="action-button" @click="load()">{{ t('guide.retry') }}</button>
+        <details><summary>{{ t('guide.technical') }}</summary><p>{{ weaponLookup.message }}</p></details>
+      </div>
+      <p v-else-if="weaponLookup?.status==='ready'" class="detail-note">{{ t('weapon.noLink') }}</p>
     </section>
     <MilestoneLuck v-if="isDoll" :key="record?.ItemID" :dolls="records" :weapons="weapon?.Records || []"/>
     <p class="detail-note">{{ t('acquisition.note') }}</p>
@@ -247,11 +273,16 @@ const close=(done?:()=>void)=>{if(saving.value)return;generation++;emit('close')
       </fieldset>
       <p class="detail-note outcome-save-help">{{ t('character.saveNote') }}</p>
       <p v-if="failedCopy===pull.ID" class="guide-error" role="alert" tabindex="-1">{{ t(committed ? 'character.labelRefreshFailed' : 'character.failed') }} {{ error }}</p>
-      <div class="editor-actions"><button class="action-button primary-action" type="submit" :disabled="saving">{{ t(saving?'character.saving':'character.save') }}</button><button type="button" class="action-button" :disabled="saving" @click="cancelEdit">{{ t('character.cancel') }}</button></div>
+      <div class="editor-actions">
+       <button class="action-button primary-action" type="submit" :disabled="saving">{{ t(saving?'character.saving':'character.save') }}</button>
+       <button type="button" class="action-button" :disabled="saving" @click="cancelEdit">{{ t('character.cancel') }}</button>
+       <button v-if="review" type="button" class="action-button details-button" :disabled="saving" @click="openDetails(pull)">{{ t('character.view') }}</button>
+      </div>
      </form>
      <p v-if="savedCopy===pull.ID" class="save-confirmation" :class="{'review-saved':review}" :tabindex="review ? -1 : undefined" role="status">✓ {{ t('character.saved') }}</p>
      <div v-if="review && savedCopy===pull.ID" class="editor-actions">
-      <button type="button" class="action-button primary-action" @click="close()">{{ t('character.done') }}</button>
+      <button type="button" class="action-button primary-action" @click="openDetails(pull)">{{ t('character.view') }}</button>
+      <button type="button" class="action-button" @click="close()">{{ t('character.done') }}</button>
      </div>
     </article>
    </template>
@@ -262,6 +293,35 @@ const close=(done?:()=>void)=>{if(saving.value)return;generation++;emit('close')
 </template>
 
 <style scoped>
+.character-content { min-width:0; overflow-wrap:anywhere; gap:clamp(12px, 2vw, 18px) }
+.character-metrics { grid-template-columns:repeat(auto-fit,minmax(min(9rem,100%),1fr)) }
+.character-metrics > div { min-width:0; padding:clamp(10px, 2vw, 16px) }
+.character-metrics span { min-height:0 }
+.cost-overview, .weapon-panel, .copy-row { padding:clamp(10px, 2.5vw, 18px) }
+.cost-legend, .cost-ranges { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(10rem,100%),1fr)); font-size:calc(14px * var(--text-scale)); color:var(--ui-muted) }
+.cost-legend > span { flex-wrap:wrap }
+.cost-legend i { flex:none }
+.cost-ranges { gap:14px; margin:0; padding-top:14px; border-top:1px solid var(--ui-border) }
+.cost-ranges dd { margin:3px 0 0; color:var(--ui-text); font-size:calc(17px * var(--text-scale)); font-weight:650; font-variant-numeric:tabular-nums }
+.highest-copy-cost { display:grid; gap:8px; margin-top:14px; padding:12px; border-radius:8px; background:var(--ui-input) }
+.highest-copy-cost h4 { font-weight:650; color:var(--ui-text) }
+.highest-copy-cost dl { margin:0 }
+.highest-copy-cost dl > div { display:flex; justify-content:space-between; flex-wrap:wrap; gap:3px 12px; padding:6px 0 }
+.highest-copy-cost dt strong, .highest-copy-cost dd { color:var(--ui-text) }
+.highest-copy-cost dd { font-weight:650; font-variant-numeric:tabular-nums }
+.highest-copy-cost .highest-copy-total { border-top:1px solid var(--ui-border); font-weight:650; color:var(--ui-text) }
+.copy-row header, .weapon-copy header { flex-wrap:wrap; gap:8px }
+.copy-total { text-align:start }
+.acquisition-chain { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) }
+.weapon-error { display:grid; justify-items:start; gap:8px }
+.weapon-error [role=alert] { color:var(--ui-warning) }
+.editor-actions .details-button, .outcome-choices .outcome-option { border-color:var(--ui-control-border) }
+.editor-actions .details-button:hover, .outcome-choices .outcome-option:is(:hover,.chosen) { border-color:var(--ui-action) }
+.save-confirmation { color:var(--ui-success); background:var(--ui-success-bg); border:1px solid var(--ui-success-border) }
+@media (max-width: 480px) {
+ .acquisition-chain { grid-template-columns:minmax(0,1fr); gap:4px }
+ .acquisition-chain .chain-plus { justify-self:center }
+}
 .review-context { display:grid; gap:4px; overflow-wrap:anywhere }
 .review-copy .outcome-editor { padding:clamp(10px, 2vw, 18px) }
 .outcome-editor legend:focus-visible { outline:2px solid var(--ui-focus); outline-offset:3px }

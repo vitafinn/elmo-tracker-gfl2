@@ -20,34 +20,42 @@ function runScript(source, deps, result) {
 const ref=value=>({value})
 const computed=fn=>({get value(){return fn()}})
 
-function harness({review=false,fail=false,refreshFails=false}={}) {
- const record={ID:'copy-2',ItemID:10,ItemType:10,PoolType:-6,Annotation:'',Outcome:'initial'}
+function harness({review=false,fail=false,refreshFails=false,itemType=10,lookup=async()=>null}={}) {
+ const record={ID:'copy-2',ItemID:10,ItemType:itemType,PoolType:-6,Annotation:'',Outcome:'initial'}
  const otherCopy={...record,ID:'copy-1'}
  const scroller={scrollTop:500,scrollTo:({top})=>{scroller.scrollTop=top}}
  const anchor={isConnected:true,getBoundingClientRect:()=>({top:200}),focus:()=>{anchor.focused=true}}
  const row={dataset:{copyId:'copy-2'},querySelector:()=>review ? null : anchor}
  const focus=[]
  const calls=[]
+ const props={record,review}
+ let onSelectionChange
  const users={userId:1}
  const pool={loadError:false,updatePoolInfo:async silent=>{calls.push(['refresh',silent]);pool.loadError=refreshFails}}
  let resolve
  const response=new Promise(r=>{resolve=r})
  const api=setup('CharacterDetails',{
-  ref,computed,watch:(_,callback,options)=>{if(options?.immediate)callback()},nextTick:async()=>{},
-  defineProps:()=>({record,review}),defineEmits:()=>()=>{},useUserStore:()=>users,usePoolStore:()=>pool,
+  ref,computed,watch:(_,callback,options)=>{onSelectionChange=callback;if(options?.immediate)callback()},nextTick:async()=>{},
+  defineProps:()=>props,defineEmits:()=>(event, selected)=>{
+   if(event==='details'){
+    calls.push(['details',selected.ID])
+    Object.assign(props,{record:selected,review:false})
+    onSelectionChange()
+   }
+  },useUserStore:()=>users,usePoolStore:()=>pool,
   useI18n:()=>({t:key=>key,te:()=>true}),
   GetItemHistory:(...args)=>{calls.push(['history',...args]);return response},
-  GetDollWeaponHistory:async()=>{calls.push(['weapon']);return null},
+  GetDollWeaponHistory:async(...args)=>{calls.push(['weapon',...args]);return lookup()},
   SetSelectorOutcome:async(...args)=>{calls.push(['save',...args]);if(fail)throw Error('save failed')},
   summarizeCopies:()=>({}),withFirstWeapon:()=>({}),outcomeKey:x=>x,oddsFor:()=> '50/50'
- },'records,loading,content,startEdit,save,editing,choice,visibleCopies,savedCopy,failedCopy,onDialogOpen,error,committed')
+ },'records,loading,content,startEdit,save,editing,choice,visibleCopies,savedCopy,failedCopy,onDialogOpen,error,committed,openDetails,weaponLookup,weapon,selectedIndex,load')
  api.content.value={closest:()=>scroller,querySelectorAll:()=>[row],querySelector:selector=>({focus:()=>focus.push(selector)})}
  return {api,record,otherCopy,resolve,anchor,scroller,focus,calls,users}
 }
 
 test('saving from details keeps the statistics mounted and returns focus to the same copy',async()=>{
  const h=harness()
- h.resolve([h.otherCopy,h.record]);await Promise.resolve();await Promise.resolve()
+ h.resolve([h.otherCopy,h.record]);await settled()
  h.api.startEdit(h.record)
  const pending=h.api.save(h.record);await Promise.resolve();await Promise.resolve()
  assert.equal(h.api.loading.value,false)
@@ -74,6 +82,55 @@ test('direct Reunion review opens the exact copy immediately and refreshes its s
  assert.deepEqual(h.api.visibleCopies.value,[saved])
  assert.equal(h.api.savedCopy.value,'copy-2');assert.equal(h.api.editing.value,null)
  assert.equal(h.focus.at(-1),'.review-saved')
+})
+
+test('after direct review, full details fetch the selected item and its own weapon while retaining the exact copy',async()=>{
+ const weapon={ItemID:91,Name:'Linked weapon',Records:[]}
+ const h=harness({review:true,lookup:async()=>weapon})
+ assert.deepEqual(h.calls,[])
+ h.api.choice.value='win'
+ const saved={...h.record,Annotation:'win',Outcome:'win'}
+ const pending=h.api.save(h.record)
+ h.resolve([h.otherCopy,saved]);await pending
+ assert.deepEqual(h.calls,[['save',1,'copy-2','win'],['history',1,10],['refresh',true]])
+ await h.api.openDetails(h.api.visibleCopies.value[0])
+ await settled()
+ assert.deepEqual(h.calls.slice(3),[['details','copy-2'],['history',1,10],['weapon',1,10]])
+ assert.deepEqual(h.api.visibleCopies.value,[h.otherCopy,saved])
+ assert.equal(h.api.selectedIndex.value,1)
+ assert.equal(h.api.weapon.value,weapon)
+ assert.equal(h.focus.at(-1),'.detail-scope')
+})
+
+test('skipping the direct editor opens full details without saving',async()=>{
+ const h=harness({review:true})
+ h.api.choice.value='loss'
+ h.resolve([h.otherCopy,h.record])
+ await h.api.openDetails(h.record)
+ await settled()
+ assert.deepEqual(h.calls,[['details','copy-2'],['history',1,10],['weapon',1,10]])
+ assert.equal(h.api.selectedIndex.value,1)
+})
+
+test('a weapon lookup failure leaves doll history available and a retry can return no verified link',async()=>{
+ let attempts=0
+ const unlinked={ItemID:0,Name:'',Records:[]}
+ const h=harness({lookup:async()=>{
+  if(++attempts===1) throw Error('table unavailable')
+  return unlinked
+ }})
+ h.resolve([h.otherCopy,h.record]);await new Promise(resolve=>setImmediate(resolve))
+ assert.deepEqual(h.api.weaponLookup.value,{status:'error',message:'Error: table unavailable'})
+ assert.deepEqual(h.api.visibleCopies.value,[h.otherCopy,h.record])
+ await h.api.load()
+ assert.deepEqual(h.api.weaponLookup.value,{status:'ready',history:unlinked})
+})
+
+test('full weapon details load only that item history',async()=>{
+ const h=harness({itemType:20})
+ h.resolve([h.record]);await new Promise(resolve=>setImmediate(resolve))
+ assert.deepEqual(h.calls,[['history',1,10]])
+ assert.deepEqual(h.api.visibleCopies.value,[h.record])
 })
 
 test('a rejected save preserves the direct editor and focuses the inline error',async()=>{

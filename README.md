@@ -35,18 +35,18 @@ The executable is unsigned. Darkwinter and Haoplay (Global, Asia, Japan, Korea) 
 ## Import records
 
 1. Open the game and sign in.
-2. In Elmo Tracker, select **Import records → My game UID**. Enter the UID from your game profile.
+2. In Elmo Tracker, select **Update pull history**, then choose **My game UID**. Enter the UID from your game profile.
 3. Select **Connect to game history**. If setup appears, read the short explanation and select **Continue to Windows**. Check that the Windows prompt names the certificate shown in the app, then select **Yes** to allow capture or **No** to cancel.
 4. In the game, open a running banner → **Details → Access Record** side tab. If Access Record is already open, close and reopen it. No pull or purchase is needed.
-5. When the app says **History connected**, select **Review account**. Check the UID and region, then select **Confirm and import**. When **Sync complete** appears, select **View statistics**.
+5. Return to Elmo Tracker. **Review account** opens automatically when the connection is ready. Check the UID and region, tick the confirmation box, and select **Confirm and import**. When the import finishes, select **View statistics**.
 
 Darkwinter users can also choose **Darkwinter webshop sign-in**. Follow the app’s steps and wait for **Webshop UID captured** before opening Access Record. Use the same account in the webshop and game; the app cannot verify that they match.
 
-**Next time:** select **Sync records**. Reconnect only if the connection has expired. Keep using the same UID and import method.
+For later updates, select **Update pull history** again. Review the account for the saved connection, or follow setup when you need to reconnect. Keep using the same UID and identification method.
 
 ## Certificate and saved data
 
-Capture temporarily uses a local HTTPS proxy and a trusted root certificate. Root trust is a real security permission; read the setup explanation before accepting it. **Remove certificate trust after a successful import** is on by default. You can also remove trust from **Import records → Capture settings**. A valid saved connection can still sync without reinstalling it.
+Capture temporarily uses a local HTTPS proxy and a trusted root certificate. Root trust is a real security permission; read the setup explanation before accepting it. **Remove certificate trust after a successful import** is on by default. You can also remove trust under **Capture settings** in **Update pull history**. If account review opens first, select **Reconnect game history** to reach those settings. A valid saved connection can still sync without reinstalling it.
 
 Keep your app folder. Before updating, close the app and back up `ElmoBeacon.db`. Do not share your database, session files, game logs, or `ca.key` (the certificate’s private signing key). The app shows the certificate folder during setup.
 

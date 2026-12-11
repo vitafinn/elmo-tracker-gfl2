@@ -1,15 +1,16 @@
-# Elmo Tracker 0.2.4
+# Elmo Tracker 0.2.5
 
-Download **ElmoTracker-0.2.4-windows-x64.zip** under Assets, extract it, and run `ElmoTracker.exe`. To update, close the app, back up `ElmoBeacon.db`, and place the new executable in your existing app folder.
+Download **ElmoTracker-0.2.5-windows-x64.zip** under Assets and extract it. To update, close the tracker, back up `ElmoBeacon.db`, and place the new `ElmoTracker.exe` in your existing app folder.
 
 ## What’s new
 
-- Switch from **Five-star** to **All recorded pulls** in a pool’s history. Search by item name or ID and browse 50 results per page, newest first.
-- Choose **Review label** directly on a Custom or Reunion pull. Each outcome explains when to use it, including **Outcome unknown**.
-- The import guide shows the current step, the account review, and progress. Sync reconciles pulls that share a timestamp, saves the account and all new pulls together, and stops on timeouts or repeated pages.
-- **Hide unused pools** is on by default in Settings. Pools with saved pulls stay visible, and **Show all pools** reveals the full sidebar.
-- Pulls with missing item data count toward the total. Affected pity and acquisition costs are marked as estimates.
+- **Update pull history** opens account review when a connection is ready. Reconnect setup has one connect button, and **Add another account** is in the UID menu.
+- If the connected UID or region differs from the account you’re viewing, the tracker shows both accounts and blocks confirmation. You can reconnect or explicitly switch to the connected account if it already has a saved history.
+- Active Custom and Reunion banners and Outfit seasons appear first with a clear status and end date when known.
+- Current game tables again supply doll and weapon rarity, signature weapon links, and the data for milestone charts. Copy costs and five-star sequence ranges have separate rows, with a breakdown for the most expensive linked-loss copy.
+- Slate is the default for new appearance settings. Existing palette selections are preserved.
+- The header shows a small version label and highlights a newer GitHub release when one is available. Select the notice to open the official release page.
 
-Elmo Tracker requires Windows x64 and the Windows Girls’ Frontline 2: Exilium client. The executable is unsigned. Verification covered automated tests and a Windows run with sample history. Live game import and certificate approval still need a full pass across supported regions.
+Elmo Tracker requires Windows x64 and the Windows Girls’ Frontline 2: Exilium client. The executable is unsigned. Verification covered automated tests and simulated accounts. Live import and certificate approval across supported regions still need testing.
 
 Matching GPL v3 source and SHA-256 checksums are included.

@@ -24,7 +24,21 @@ func (a *App) Startup(ctx context.Context) {
 }
 
 func (a *App) StartCaptureOS(uidMode string) error {
-	return service.StartCapture(a.ctx, uidMode)
+	return a.startImportCapture(uidMode, false)
+}
+
+func (a *App) StartNewAccountCaptureOS(uidMode string) error {
+	return a.startImportCapture(uidMode, true)
+}
+
+func (a *App) startImportCapture(uidMode string, newAccount bool) error {
+	a.importMu.Lock()
+	defer a.importMu.Unlock()
+	if a.importBusy {
+		return errImportReviewChanged
+	}
+	a.pendingImport = nil
+	return service.StartCapture(a.ctx, uidMode, newAccount)
 }
 
 func (a *App) StopCaptureOS() error {

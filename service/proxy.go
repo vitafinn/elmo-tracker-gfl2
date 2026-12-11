@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 
 	"ElmoBeacon/logic"
 	"ElmoBeacon/util"
@@ -29,6 +30,8 @@ type SessionConfig struct {
 	FullGachaRecordUrl string
 	AccessToken        string
 	UidString          string
+	newAccount         bool
+	completedAt        time.Time
 }
 
 var (
@@ -37,7 +40,7 @@ var (
 	captureMutex      sync.Mutex
 	tcpListener       *net.Listener
 	mitmServer        *http.Server
-	captureEmitted    bool
+	captureGeneration uint64
 	systemProxyActive bool
 )
 
@@ -91,20 +94,15 @@ func generateHash(emailStr, accessToken string) string {
 	return "0"
 }
 
-func checkAndEmit(ctx context.Context, uidMode string) {
-	if ActiveSession.AccessToken != "" && ActiveSession.FullGachaRecordUrl != "" {
-		if uidMode == "webshop" && ActiveSession.UidString == "" {
-			return
-		}
-		if !captureEmitted {
-			captureEmitted = true
-			log.Info().Msg("All session parameters locked in RAM. Triggering frontend UI.")
-			runtime.EventsEmit(ctx, "captureSuccess")
-		}
+func checkAndEmit(ctx context.Context) {
+	if ActiveSession.AccessToken != "" && ActiveSession.FullGachaRecordUrl != "" && ActiveSession.UidString != "" && ActiveSession.completedAt.IsZero() {
+		ActiveSession.completedAt = time.Now()
+		log.Info().Msg("All session parameters locked in RAM. Triggering frontend UI.")
+		runtime.EventsEmit(ctx, "captureSuccess")
 	}
 }
 
-func StartCapture(ctx context.Context, uidMode string) error {
+func StartCapture(ctx context.Context, uidMode string, newAccount bool) error {
 	captureMutex.Lock()
 	defer captureMutex.Unlock()
 	if mitmServer != nil || systemProxyActive {
@@ -116,8 +114,9 @@ func StartCapture(ctx context.Context, uidMode string) error {
 	if method != "webshop" && method != "hash" {
 		method = "manual"
 	}
-	ActiveSession = SessionConfig{IdentitySource: method}
-	captureEmitted = false
+	captureGeneration++
+	generation := captureGeneration
+	ActiveSession = SessionConfig{IdentitySource: method, newAccount: newAccount}
 	sessionMutex.Unlock()
 
 	if !util.IsTrustedCA() {
@@ -167,10 +166,14 @@ func StartCapture(ctx context.Context, uidMode string) error {
 					uid, err := logic.FetchTrueUidFromWebshop(webshopToken)
 					if err == nil && uid != "" {
 						sessionMutex.Lock()
+						if generation != captureGeneration || ActiveSession.UidString != "" {
+							sessionMutex.Unlock()
+							return req, nil
+						}
 						ActiveSession.UidString = uid
 						runtime.EventsEmit(ctx, "importProgress", ImportProgress{Stage: "webshopCaptured"})
 						log.Info().Msg("Webshop account identifier captured")
-						checkAndEmit(ctx, uidMode)
+						checkAndEmit(ctx)
 						sessionMutex.Unlock()
 					}
 				}
@@ -181,6 +184,10 @@ func StartCapture(ctx context.Context, uidMode string) error {
 				gameToken := req.Header.Get("Authorization")
 				if gameToken != "" {
 					sessionMutex.Lock()
+					if generation != captureGeneration || ActiveSession.AccessToken != "" {
+						sessionMutex.Unlock()
+						return req, nil
+					}
 					ActiveSession.FullGachaRecordUrl = fullUrl
 					ActiveSession.AccessToken = gameToken
 					runtime.EventsEmit(ctx, "importProgress", ImportProgress{Stage: "gameCaptured"})
@@ -198,7 +205,7 @@ func StartCapture(ctx context.Context, uidMode string) error {
 						log.Info().Msg("Node 2 Complete: Game Token and URL locked. Waiting for Webshop UID...")
 					}
 
-					checkAndEmit(ctx, uidMode)
+					checkAndEmit(ctx)
 					sessionMutex.Unlock()
 				}
 			}
@@ -253,6 +260,9 @@ func stopCaptureLocked() error {
 		}
 		systemProxyActive = false
 	}
+	sessionMutex.Lock()
+	captureGeneration++
+	sessionMutex.Unlock()
 	if mitmServer != nil {
 		mitmServer.Close()
 		mitmServer = nil

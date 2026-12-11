@@ -78,6 +78,50 @@ func TestPoolNavigationRetainsAvailableBannersAndSavedHistory(t *testing.T) {
 	}
 }
 
+func TestPoolNavigationHidesOnlyTheUndatedStandardWeaponPlaceholder(t *testing.T) {
+	const now = 100
+	tests := []struct {
+		name       string
+		records    []model.Record
+		bannerID   int64
+		banner     service.GachaPoolInfo
+		wantUnused bool
+	}{
+		{
+			name:       "undated placeholder",
+			bannerID:   1101,
+			banner:     service.GachaPoolInfo{PoolType: 2},
+			wantUnused: true,
+		},
+		{
+			name:     "saved history in the placeholder category",
+			records:  []model.Record{{PoolType: 2, PoolId: 1101}},
+			bannerID: 1101,
+			banner:   service.GachaPoolInfo{PoolType: 2},
+		},
+		{
+			name:     "the same banner now has an active schedule",
+			bannerID: 1101,
+			banner:   service.GachaPoolInfo{PoolType: 2, StartTime: 90, EndTime: 110},
+		},
+		{
+			name:     "another undated banner remains visible",
+			bannerID: 1102,
+			banner:   service.GachaPoolInfo{PoolType: 2},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pools := map[int64]service.GachaPoolInfo{1001: {PoolType: 1}, tt.bannerID: tt.banner}
+			got := buildPoolNavigation([]int64{1}, tt.records, pools, now)
+			want := []PoolNavigationItem{{PoolType: 1}, {PoolType: 2, Unused: tt.wantUnused}}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("navigation = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
 func TestPoolNavigationKeepsAllCategoriesIfBannerDataIsUnavailable(t *testing.T) {
 	records := []model.Record{{PoolType: 7, PoolId: 253001}}
 	want := []PoolNavigationItem{{PoolType: 1}, {PoolType: 2}, {PoolType: 7}, {PoolType: service.ReunionWeapons}}

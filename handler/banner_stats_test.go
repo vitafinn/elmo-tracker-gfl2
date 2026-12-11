@@ -19,6 +19,21 @@ func TestExpiryPreservesSpendingAndCompletedAverage(t *testing.T) {
 		}
 	}
 }
+func TestActiveBannerPrecedesANewerPeriod(t *testing.T) {
+	info := PoolInfo{}
+	periods := map[int64]*BannerPeriod{
+		1: {ID: 1, StartTime: 10, EndTime: 100},
+		2: {ID: 2, StartTime: 80, EndTime: 150},
+		3: {ID: 3, StartTime: 1, EndTime: 9},
+	}
+	finalizeSelectorPeriods(&info, periods, 50)
+	for i, expected := range []string{"active", "unknown", "expired"} {
+		if actual := info.BannerPeriods[i].Status; actual != expected {
+			t.Errorf("banner %d has status %q, want %q", i, actual, expected)
+		}
+	}
+}
+
 func TestUnknownDatesAndZeroDrops(t *testing.T) {
 	info := PoolInfo{}
 	periods := map[int64]*BannerPeriod{1: {ID: 1, TotalCount: 20, TailCount: 20}, 2: {ID: 2, StartTime: 1, EndTime: 2, TotalCount: 7, TailCount: 7}}

@@ -108,19 +108,7 @@ func buildOutfitInfo(records []model.Record, poolType int64, pools map[int64]ser
 		info.Seasons = append(info.Seasons, *season)
 	}
 	slices.SortFunc(info.Seasons, func(a, b OutfitSeason) int {
-		if a.StartTime > b.StartTime {
-			return -1
-		}
-		if a.StartTime < b.StartTime {
-			return 1
-		}
-		if a.ID > b.ID {
-			return -1
-		}
-		if a.ID < b.ID {
-			return 1
-		}
-		return 0
+		return compareBannerOrder(a.Status, a.StartTime, a.ID, b.Status, b.StartTime, b.ID)
 	})
 	return info
 }

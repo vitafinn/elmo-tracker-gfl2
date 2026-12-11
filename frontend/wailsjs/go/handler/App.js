@@ -66,8 +66,12 @@ export function PrepareCaptureCertificate() {
   return window['go']['handler']['App']['PrepareCaptureCertificate']();
 }
 
-export function PrepareImport(arg1) {
-  return window['go']['handler']['App']['PrepareImport'](arg1);
+export function PrepareImport(arg1, arg2) {
+  return window['go']['handler']['App']['PrepareImport'](arg1, arg2);
+}
+
+export function PrepareNewAccountImport(arg1) {
+  return window['go']['handler']['App']['PrepareNewAccountImport'](arg1);
 }
 
 export function RemoveCaptureCertificate(arg1) {
@@ -84,6 +88,10 @@ export function SetSetting(arg1, arg2) {
 
 export function StartCaptureOS(arg1) {
   return window['go']['handler']['App']['StartCaptureOS'](arg1);
+}
+
+export function StartNewAccountCaptureOS(arg1) {
+  return window['go']['handler']['App']['StartNewAccountCaptureOS'](arg1);
 }
 
 export function StopCaptureOS() {

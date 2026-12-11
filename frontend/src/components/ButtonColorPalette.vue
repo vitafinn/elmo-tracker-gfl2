@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {ref} from 'vue'
-import {useThemeStore} from '../store/themeStore'
+import {appearanceModes, useThemeStore} from '../store/themeStore'
 const theme=useThemeStore()
 const visible=ref(false)
 const mode=ref(theme.appearance),size=ref(theme.textSize)
@@ -37,7 +37,7 @@ function apply() {
    </fieldset>
    <p>{{ $t('appearance.description') }}</p>
    <fieldset class="appearance-options"><legend>{{ $t('appearance.palette') }}</legend>
-    <label v-for="option in ['jade','slate','contrast']" :key="option" class="appearance-option" :class="{chosen:mode===option}">
+    <label v-for="option in appearanceModes" :key="option" class="appearance-option" :class="{chosen:mode===option}">
      <input v-model="mode" type="radio" name="appearance-mode" :value="option">
      <span class="palette-preview" :class="option" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
      <span><strong>{{ $t(`appearance.${option}`) }}</strong><small>{{ $t(`appearance.${option}Help`) }}</small></span>

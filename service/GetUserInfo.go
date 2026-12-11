@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/pkg/errors"
 )
@@ -48,10 +49,22 @@ func loadUserConfig(configFilePath string) (*UserProvidedConfig, error) {
 }
 
 func GetUserInfoOS() (*GameUserInfo, error) {
-	// --- 1. RAM INJECTION PROTOCOL ---
+	return getUserInfoOS(false)
+}
+
+// CapturedImportAccount excludes every fallback when setting up another account.
+func CapturedImportAccount() (*GameUserInfo, error) {
+	return getUserInfoOS(true)
+}
+
+func getUserInfoOS(captureOnly bool) (*GameUserInfo, error) {
 	sessionMutex.Lock()
 	memConfig := ActiveSession
 	sessionMutex.Unlock()
+
+	if captureOnly && (!memConfig.newAccount || memConfig.completedAt.IsZero() || time.Since(memConfig.completedAt) >= 5*time.Minute) {
+		return nil, errors.New("no fresh new-account capture")
+	}
 
 	var authConfig *UserProvidedConfig
 
@@ -62,6 +75,8 @@ func GetUserInfoOS() (*GameUserInfo, error) {
 			AccessToken:        memConfig.AccessToken,
 			UidString:          memConfig.UidString,
 		}
+	} else if captureOnly {
+		return nil, errors.New("no complete captured connection")
 	} else {
 		// --- 2. ORIGINAL JSON FALLBACK ---
 		exePath, errExe := os.Executable()

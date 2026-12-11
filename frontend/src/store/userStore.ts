@@ -21,6 +21,7 @@ const getSettingUserId = async () => {
 
 export const useUserStore = defineStore('user', () => {
     const userId = ref<number>()
+    const initialized = ref(false)
     const userList = ref<User[]>([])
     let pendingSelectionSave = Promise.resolve()
 
@@ -50,7 +51,8 @@ export const useUserStore = defineStore('user', () => {
     const init = async () => {
         userId.value = await getSettingUserId()
         await updateUserList()
+        initialized.value = true
     }
 
-    return {userId, userList, updateUserId, updateUserList, init}
+    return {userId, initialized, userList, updateUserId, updateUserList, init}
 })

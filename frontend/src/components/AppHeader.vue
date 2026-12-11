@@ -11,8 +11,10 @@ import ButtonColorPalette from "./ButtonColorPalette.vue";
 import CaptureDialog from "./CaptureDialog.vue";
 import {useImportStore} from '../store/importStore';
 import HelpDialog from './HelpDialog.vue';
+import {useUserStore} from '../store/userStore';
 
 const flow = useImportStore();
+const users = useUserStore();
 const helpVisible = ref(false);
 
 const handleWindowMaximise = async () => {
@@ -26,16 +28,16 @@ const handleWindowMaximise = async () => {
       <span>{{ $t('window.title') }}</span>
       <ButtonVersion/>
     </div>
-    
+
     <button class="header-control" @click="helpVisible = true">{{ $t('guide.help') }}</button>
-    <button class="action-button primary-action" style="--wails-draggable:no-drag" @click="flow.visible = true">
+    <button class="action-button primary-action" style="--wails-draggable:no-drag" :disabled="flow.preparing || !users.initialized" @click="flow.openUpdate(users.userList.length > 0, users.userId)">
       {{ $t('guide.import') }}
     </button>
 
     <SelectorUser/>
     <ButtonColorPalette/>
     <SelectorLanguage/>
-    
+
     <ButtonWindowMinimise/>
     <ButtonWindowMaxmise/>
     <ButtonWindowClose/>

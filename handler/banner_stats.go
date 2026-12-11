@@ -1,8 +1,10 @@
 package handler
 
 import (
-	"ElmoBeacon/service"
+	"cmp"
 	"slices"
+
+	"ElmoBeacon/service"
 )
 
 type BannerPeriod struct {
@@ -59,18 +61,21 @@ func finalizeSelectorPeriods(info *PoolInfo, periods map[int64]*BannerPeriod, no
 		info.Rank5Spent = float64(total) / float64(drops)
 	}
 	slices.SortFunc(info.BannerPeriods, func(a, b BannerPeriod) int {
-		if a.StartTime > b.StartTime {
-			return -1
-		}
-		if a.StartTime < b.StartTime {
-			return 1
-		}
-		if a.ID > b.ID {
-			return -1
-		}
-		if a.ID < b.ID {
-			return 1
-		}
-		return 0
+		return compareBannerOrder(a.Status, a.StartTime, a.ID, b.Status, b.StartTime, b.ID)
 	})
+}
+
+func compareBannerOrder(aStatus string, aStart, aID int64, bStatus string, bStart, bID int64) int {
+	if aStatus != bStatus {
+		if aStatus == "active" {
+			return -1
+		}
+		if bStatus == "active" {
+			return 1
+		}
+	}
+	if newer := cmp.Compare(bStart, aStart); newer != 0 {
+		return newer
+	}
+	return cmp.Compare(bID, aID)
 }

@@ -65,6 +65,12 @@ func buildPoolNavigation(discovered []int64, records []model.Record, pools map[i
 	inUse := make(map[int64]bool)
 	types := make([]int64, 0, len(records)+len(pools))
 	for id, banner := range pools {
+		// The client lists an undated legacy Standard Weapon banner as type 2.
+		// Keep it in the full list, but don't treat that entry as an active banner.
+		if id == 1101 && banner.PoolType == 2 && banner.StartTime == 0 && banner.EndTime == 0 {
+			types = append(types, banner.PoolType)
+			continue
+		}
 		if poolMayBeAvailable(banner, now) {
 			inUse[service.DisplayPoolType(banner.PoolType, id, pools)] = true
 			types = append(types, banner.PoolType)

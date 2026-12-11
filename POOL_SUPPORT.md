@@ -31,11 +31,13 @@ the same base odds (75% weapons versus 50% dolls after the initial guarantee).
 The sidebar reads client categories and the selected user's saved history.
 **Hide unused pools** is enabled by default in Settings. It hides categories that
 have no saved records and no potentially available banner. Categories with saved
-pulls or unclear banner dates remain visible. If the client banner table is
-unavailable, the sidebar shows the full category list. Unknown positive API
-categories receive numeric labels and neutral record colours. Table parsing
+pulls or unclear banner dates remain visible. The undated Standard Weapon entry
+for Procurement #2 (banner 1101) is a known placeholder and stays in **Show all pools**.
+If the client banner table is unavailable, the sidebar shows the full category list.
+Unknown positive API categories receive numeric labels and neutral record colours. Table parsing
 supports current and legacy layouts and reads server-specific schedule fields 7/8
-for expiry.
+for expiry. Item metadata also reads both layouts so current dolls and weapons
+keep their rarity, copy statistics, and signature weapon links.
 
 **All recorded pulls** lists every saved result for the selected pool, newest first,
 with 50 results per page. Search uses the available item names or the item ID. The
@@ -59,8 +61,8 @@ no fixed 365-day interval is imposed on server schedules. Concurrent seasons kee
 independent access numbering. Main-outfit acquisition is shown by recorded access
 number, without applying doll/weapon pity rules. Counts represent access/reward
 occurrences, not quantities of items within a reward. Original records are unchanged.
-Existing Synchronize Records already fetches these categories from the client type
-list. Sync matching now also checks banner ID to avoid confusing same-time rewards
+**Update pull history** fetches these categories from the client type list.
+Sync matching checks banner ID to avoid confusing same-time rewards
 from different seasons. The UI shows all currently active seasons plus recorded
 historical seasons and paginates the full access list in groups of 50.
 
@@ -114,7 +116,7 @@ Character details read GunData field 24 for the corresponding weapon, validate b
 
 The one-weapon total adds the earliest imported weapon acquisition (including its linked preceding loss) to the doll acquisition total. The V0–V6 selector can include this first weapon once. V6R6 appears only with at least seven doll and six weapon records, sums exactly the first seven and first six acquisition costs, and excludes excess copies. These are recorded costs, not live inventory or upgrade levels; existing attribution caveats apply. No raw pull records are changed.
 
-Graphite & Jade is the default for new appearance preferences. Saved Slate/Deep Contrast choices remain intact; all three are available in Appearance.
+Slate is the default color scheme. Settings preserves an existing palette choice and offers Slate, Graphite & Jade, and Deep contrast.
 
 Cost labels now distinguish loss-inclusive acquisition totals from individual five-star sequence lengths. The highest acquisition cost exposes the two sequences and its attribution caveat. VxR1 uses the first x+1 doll copies (capped at seven) plus the first weapon copy, not all excess copies. Both Simplified and Traditional Chinese include the new application messages; a key/parameter coverage test checks them against English.
 
@@ -122,7 +124,7 @@ Cost labels now distinguish loss-inclusive acquisition totals from individual fi
 
 The UI prepares an import before syncing, displaying the exact UID as a decimal string, publisher/region, and identification source. A checkbox and explicit confirmation are required. The backend holds the reviewed connection snapshot for five minutes, consumes its ticket once, rejects a different UID or stale/replayed ticket, and prevents overlapping confirmed imports. Preparing never fetches/saves pull records. A Darkwinter webshop identity cannot be used with a Haoplay history connection. Webshop UID and captured game-history ownership cannot be cross-verified automatically; the review states this clearly. UID numeric decoding preserves large integers. Raw webshop response logging was removed.
 
-Verbose import progress is optional and session-local (latest 300 entries). Events contain fixed stage names, category numbers, pages and counts only; no URLs, tokens, emails or response bodies. The appearance preference for displaying progress is saved. Copy detail dialogs open at the summary. The footer button locates the clicked record on request. A selected badge identifies that record.
+The detailed import log is on by default and keeps the latest 300 entries for the session. It includes stage names, category numbers, pages, and counts. The tracker remembers the log setting and still shows current progress when the log is off. Copy detail dialogs open at the summary. The footer button locates the clicked record on request. A selected badge identifies that record.
 
 ## UI language and capture guidance
 

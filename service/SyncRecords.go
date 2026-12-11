@@ -44,6 +44,8 @@ const (
 // Only the transaction holds it, so fetching cannot block another writer.
 var importWriter = make(chan struct{}, 1)
 
+var ErrImportAccountChanged = errors.New("reviewed import account changed")
+
 type fetchImportPage func(ctx context.Context, next string, poolType int64) (request.GachaRecordListData, error)
 
 type stagedPool struct {
@@ -57,6 +59,15 @@ func SyncRecords(gameUserInfo *GameUserInfo, callbacks ...func(ImportProgress)) 
 }
 
 func SyncRecordsContext(ctx context.Context, gameUserInfo *GameUserInfo, callbacks ...func(ImportProgress)) (*SyncResult, error) {
+	return syncRecordsContext(ctx, gameUserInfo, nil, callbacks...)
+}
+
+// SyncReviewedRecordsContext expects an existing local account ID, or zero to create a new one.
+func SyncReviewedRecordsContext(ctx context.Context, gameUserInfo *GameUserInfo, expectedID int64, callbacks ...func(ImportProgress)) (*SyncResult, error) {
+	return syncRecordsContext(ctx, gameUserInfo, &expectedID, callbacks...)
+}
+
+func syncRecordsContext(ctx context.Context, gameUserInfo *GameUserInfo, expectedID *int64, callbacks ...func(ImportProgress)) (*SyncResult, error) {
 	if gameUserInfo.GameServer == GameServerCN {
 		return nil, errors.New("the China client is not supported by Elmo Tracker")
 	}
@@ -79,10 +90,14 @@ func SyncRecordsContext(ctx context.Context, gameUserInfo *GameUserInfo, callbac
 		return request.FetchGachaRecordList(ctx, client, gameUserInfo.GachaRecordUrl, gameUserInfo.GameAccessToken, next, poolType)
 	}
 	user := model.User{GameServer: string(gameUserInfo.GameServer), Uid: gameUserInfo.Uid, GameDataDir: gameUserInfo.GameDataDir}
-	return syncHistory(ctx, db.Engine, user, poolTypes, poolMap, fetch, callbacks...)
+	return syncAccountHistory(ctx, db.Engine, user, expectedID, poolTypes, poolMap, fetch, callbacks...)
 }
 
 func syncHistory(ctx context.Context, engine *xorm.Engine, user model.User, poolTypes []int64, poolMap map[int64]GachaPoolInfo, fetch fetchImportPage, callbacks ...func(ImportProgress)) (*SyncResult, error) {
+	return syncAccountHistory(ctx, engine, user, nil, poolTypes, poolMap, fetch, callbacks...)
+}
+
+func syncAccountHistory(ctx context.Context, engine *xorm.Engine, user model.User, expectedID *int64, poolTypes []int64, poolMap map[int64]GachaPoolInfo, fetch fetchImportPage, callbacks ...func(ImportProgress)) (*SyncResult, error) {
 	progress := func(stage string, pool int64, page, count int) {
 		for _, callback := range callbacks {
 			callback(ImportProgress{stage, pool, page, count})
@@ -91,9 +106,12 @@ func syncHistory(ctx context.Context, engine *xorm.Engine, user model.User, pool
 	progress("syncStarted", 0, 0, 0)
 
 	var savedUser model.User
-	hasUser, err := engine.Context(ctx).Where("game_server = ? AND uid = ?", user.GameServer, user.Uid).Get(&savedUser)
+	hasUser, err := engine.Context(ctx).Where("game_server = ? AND uid = ?", user.GameServer, user.Uid).Asc("id").Get(&savedUser)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read import account: %w", err)
+	}
+	if expectedID != nil && *expectedID != savedUser.Id {
+		return nil, ErrImportAccountChanged
 	}
 	staged := make([]stagedPool, 0, len(poolTypes))
 	remaining := maxStagedPulls
@@ -114,7 +132,7 @@ func syncHistory(ctx context.Context, engine *xorm.Engine, user model.User, pool
 		staged = append(staged, pool)
 	}
 
-	committed, err := commitHistory(ctx, engine, user, staged)
+	committed, err := commitHistory(ctx, engine, user, expectedID, staged)
 	if err != nil {
 		return nil, err
 	}
@@ -183,7 +201,7 @@ func stagePool(ctx context.Context, poolType, cutoff int64, remaining int, fetch
 	return stagedPool{}, errors.New("history exceeded the page limit")
 }
 
-func commitHistory(ctx context.Context, engine *xorm.Engine, user model.User, staged []stagedPool) ([][]model.Record, error) {
+func commitHistory(ctx context.Context, engine *xorm.Engine, user model.User, expectedID *int64, staged []stagedPool) ([][]model.Record, error) {
 	select {
 	case <-ctx.Done():
 		return nil, ctx.Err()
@@ -201,9 +219,12 @@ func commitHistory(ctx context.Context, engine *xorm.Engine, user model.User, st
 	// Look up the account and the overlap again under the writer guard.
 	// Another import may have committed while these pages were fetched.
 	var savedUser model.User
-	hasUser, err := tx.Where("game_server = ? AND uid = ?", user.GameServer, user.Uid).Get(&savedUser)
+	hasUser, err := tx.Where("game_server = ? AND uid = ?", user.GameServer, user.Uid).Asc("id").Get(&savedUser)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read import account: %w", err)
+	}
+	if expectedID != nil && *expectedID != savedUser.Id {
+		return nil, ErrImportAccountChanged
 	}
 	if hasUser {
 		user.Id = savedUser.Id

@@ -23,10 +23,11 @@ const colors:Record<string,string> = {limited:'text-yellow-300',rare:'text-purpl
     <details class="help-panel"><summary>{{ t('dashboard.details') }}</summary><p class="mt-3 text-sm text-slate-300">{{ t('outfit.note') }}</p></details>
     <h2 class="section-heading">{{ t('dashboard.seasonHistory') }}</h2>
     <p v-if="!props.info.totalCount" class="text-gray-300">{{ t('outfit.empty') }}</p>
-    <section v-for="season in props.info.seasons" :key="season.id" class="history-panel">
+    <section v-for="season in props.info.seasons" :key="season.id" class="history-panel" :class="{'history-panel-active':season.status === 'active'}">
       <header class="flex flex-wrap justify-between gap-2">
-        <strong>{{ season.name }}</strong><span class="status-badge" :class="{'text-emerald-300':season.status === 'active'}">{{ t(`outfit.status.${season.status}`) }}</span>
-        <div class="w-full text-sm text-gray-300">{{ date(season.startTime) }} — {{ date(season.endTime) }}</div>
+        <strong>{{ season.name }}</strong><span class="status-badge" :class="{'status-badge-active':season.status === 'active'}">{{ t(`outfit.status.${season.status}`) }}</span>
+        <p v-if="season.status === 'active' && season.endTime" class="banner-end">{{ t('dashboard.bannerEnds', {date:date(season.endTime)}) }}</p>
+        <div v-else class="w-full text-sm text-gray-300">{{ date(season.startTime) }} — {{ date(season.endTime) }}</div>
       </header>
       <div class="stats-grid">
         <PoolStatistic :title="t('outfit.total')" :value="season.totalCount"/>

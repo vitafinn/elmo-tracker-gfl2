@@ -164,6 +164,24 @@ func importTestDB(t *testing.T) *xorm.Engine {
 	return engine
 }
 
+func TestReviewedImportStopsIfAccountAppearsDuringFetch(t *testing.T) {
+	engine := importTestDB(t)
+	account := model.User{Uid: 321, GameServer: "us"}
+	expected := int64(0)
+	fetch := func(_ context.Context, _ string, _ int64) (request.GachaRecordListData, error) {
+		if _, err := engine.Insert(&account); err != nil {
+			t.Fatal(err)
+		}
+		return request.GachaRecordListData{RecordList: []request.GachaRecord{{PoolId: 201, ItemId: 1074, GachaTimestamp: 1700000000}}}, nil
+	}
+	if _, err := syncAccountHistory(t.Context(), engine, account, &expected, []int64{3}, nil, fetch); !errors.Is(err, ErrImportAccountChanged) {
+		t.Fatalf("import with a changed destination = %v", err)
+	}
+	if count, err := engine.Count(new(model.Record)); err != nil || count != 0 {
+		t.Fatalf("changed account saved %d pulls: %v", count, err)
+	}
+}
+
 func TestImportReconcilesSameSecondAcrossPages(t *testing.T) {
 	engine := importTestDB(t)
 	user := model.User{Uid: 123, GameServer: "us", GameDataDir: "synthetic", LastBBSToken: "retained"}
@@ -264,9 +282,13 @@ func TestImportPageResponseBoundAndSafeErrors(t *testing.T) {
 	for _, tc := range []struct {
 		name, body, wantError string
 		status                int
+		wantAuthError         bool
 	}{
 		{name: "valid", body: `{"code":0,"data":{"list":[{"pool_id":6,"item":10,"time":100}],"next":"cursor"}}`, status: 200},
+		{name: "HTTP unauthorized", body: privateText, wantError: "HTTP 401", status: http.StatusUnauthorized, wantAuthError: true},
+		{name: "HTTP forbidden", body: privateText, wantError: "HTTP 403", status: http.StatusForbidden, wantAuthError: true},
 		{name: "HTTP failure", body: privateText, wantError: "HTTP 502", status: 502},
+		{name: "unclassified body code", body: `{"code":401}`, wantError: "code 401", status: 200},
 		{name: "upstream failure", body: `{"code":1,"message":"` + privateText + `"}`, wantError: "code 1", status: 200},
 		{name: "malformed", body: privateText, wantError: "invalid history response", status: 200},
 		{name: "oversized", body: strings.Repeat(privateText, 60000), wantError: "exceeded the size limit", status: 200},
@@ -286,6 +308,9 @@ func TestImportPageResponseBoundAndSafeErrors(t *testing.T) {
 				return &http.Response{StatusCode: tc.status, Body: io.NopCloser(strings.NewReader(tc.body))}, nil
 			})}
 			page, err := request.FetchGachaRecordList(ctx, client, "http://history.invalid/", "synthetic-token", "cursor", 6)
+			if errors.Is(err, request.ErrHistoryCredentialsRejected) != tc.wantAuthError {
+				t.Fatalf("unexpected credentials classification: %v", err)
+			}
 			if tc.wantError != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantError) || strings.Contains(err.Error(), privateText) {
 					t.Fatalf("unexpected error: %v", err)

@@ -37,7 +37,9 @@ export function InstallCaptureCertificate(arg1:string):Promise<void>;
 
 export function PrepareCaptureCertificate():Promise<util.CaptureCertificate>;
 
-export function PrepareImport(arg1:string):Promise<handler.ImportPreview>;
+export function PrepareImport(arg1:string,arg2:number):Promise<handler.ImportPreview>;
+
+export function PrepareNewAccountImport(arg1:number):Promise<handler.ImportPreview>;
 
 export function RemoveCaptureCertificate(arg1:string):Promise<void>;
 
@@ -46,6 +48,8 @@ export function SetSelectorOutcome(arg1:number,arg2:string,arg3:string):Promise<
 export function SetSetting(arg1:string,arg2:string):Promise<void>;
 
 export function StartCaptureOS(arg1:string):Promise<void>;
+
+export function StartNewAccountCaptureOS(arg1:string):Promise<void>;
 
 export function StopCaptureOS():Promise<void>;
 

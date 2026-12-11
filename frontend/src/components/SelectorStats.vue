@@ -38,11 +38,12 @@ const winRate = (wins: number, attempts: number) => attempts ? `${(100*wins/atte
     <RecordSearch v-model="query" :count="matchingRecords.length"/>
     <p v-if="query && !matchingRecords.length" class="empty-state">{{ t('dashboard.noMatches') }}</p>
     </template>
-    <section v-for="banner in (showAll ? info.bannerPeriods : matchingBanners)" :key="banner.id" class="history-panel">
+    <section v-for="banner in (showAll ? info.bannerPeriods : matchingBanners)" :key="banner.id" class="history-panel" :class="{'history-panel-active':banner.status === 'active'}">
       <header class="flex flex-wrap justify-between gap-2">
         <div><strong>{{ banner.name || t('selector.banner', {id: banner.id}) }}</strong><p v-if="banner.name" class="detail-note">{{ t('selector.banner', {id: banner.id}) }} · {{ t('luck.gameName') }}</p></div>
-        <span class="status-badge" :class="banner.status === 'active' ? 'text-green-300' : 'text-gray-300'">{{ t(`selector.status.${banner.status}`) }}</span>
-        <div class="w-full text-sm text-gray-300">{{ date(banner.startTime) }} — {{ date(banner.endTime) }}</div>
+        <span class="status-badge" :class="{'status-badge-active':banner.status === 'active'}">{{ t(`selector.status.${banner.status}`) }}</span>
+        <p v-if="banner.status === 'active' && banner.endTime" class="banner-end">{{ t('dashboard.bannerEnds', {date:date(banner.endTime)}) }}</p>
+        <div v-else class="w-full text-sm text-gray-300">{{ date(banner.startTime) }} — {{ date(banner.endTime) }}</div>
       </header>
       <p v-if="banner.status === 'active' && banner.tailCount && !banner.pityEstimated" class="reward-highlight">{{ t('dashboard.expiringPity', {count: banner.tailCount}) }}</p>
       <dl class="period-metrics">

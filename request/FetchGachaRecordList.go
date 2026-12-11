@@ -17,6 +17,8 @@ const (
 	maxHistoryCursorBytes   = 4 << 10
 )
 
+var ErrHistoryCredentialsRejected = errors.New("history credentials rejected")
+
 type GachaResponseBody struct {
 	Code *int            `json:"code"`
 	Data json.RawMessage `json:"data"`
@@ -59,6 +61,9 @@ func FetchGachaRecordList(ctx context.Context, client *http.Client, gachaURL, ac
 		return GachaRecordListData{}, historyIOError(ctx, err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return GachaRecordListData{}, fmt.Errorf("%w (HTTP %d)", ErrHistoryCredentialsRejected, resp.StatusCode)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return GachaRecordListData{}, fmt.Errorf("history request failed (HTTP %d)", resp.StatusCode)
 	}

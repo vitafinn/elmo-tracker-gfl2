@@ -164,23 +164,59 @@ export namespace handler {
 		    return a;
 		}
 	}
-	export class ImportPreview {
-	    Ticket: string;
+	export class ImportAccount {
+	    LocalID: string;
 	    UID: string;
 	    Server: string;
+
+	    static createFrom(source: any = {}) {
+	        return new ImportAccount(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.LocalID = source["LocalID"];
+	        this.UID = source["UID"];
+	        this.Server = source["Server"];
+	    }
+	}
+	export class ImportPreview {
+	    Ticket: string;
+	    Selected?: ImportAccount;
+	    Connected?: ImportAccount;
 	    IdentitySource: string;
-	
+	    Status: string;
+
 	    static createFrom(source: any = {}) {
 	        return new ImportPreview(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.Ticket = source["Ticket"];
-	        this.UID = source["UID"];
-	        this.Server = source["Server"];
+	        this.Selected = this.convertValues(source["Selected"], ImportAccount);
+	        this.Connected = this.convertValues(source["Connected"], ImportAccount);
 	        this.IdentitySource = source["IdentitySource"];
+	        this.Status = source["Status"];
 	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class OutfitRecord {
 	    id: string;

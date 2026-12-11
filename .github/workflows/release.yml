@@ -43,7 +43,8 @@ jobs:
       - name: Build Windows executable
         env:
           RELEASE_VERSION: ${{ inputs.version }}
-        run: wails build -s -ldflags "-X ElmoBeacon/handler.Version=$env:RELEASE_VERSION" -o ElmoTracker.exe
+          RELEASE_REPOSITORY: ${{ github.repository }}
+        run: wails build -s -ldflags "-X ElmoBeacon/handler.Version=$env:RELEASE_VERSION -X ElmoBeacon/handler.ReleaseRepository=$env:RELEASE_REPOSITORY" -o ElmoTracker.exe
       - name: Package binary and matching source
         env:
           RELEASE_VERSION: ${{ inputs.version }}
