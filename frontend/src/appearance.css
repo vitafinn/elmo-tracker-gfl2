@@ -115,11 +115,11 @@ summary::marker {color:var(--ui-action);}
 .el-dialog__header {padding-bottom:22px;}
 .el-dialog__headerbtn .el-dialog__close {color:var(--ui-muted);}
 .el-dialog__body,.el-message-box__content,.el-notification__content {color:var(--ui-muted);font-size:calc(15px * var(--text-scale));line-height:1.6;}
-.import-dialog .el-dialog__body {max-height:74vh;overflow-y:auto;scrollbar-gutter:stable;padding-right:6px;}
+.app-dialog-overlay.el-overlay,.app-dialog-overlay .el-overlay-dialog,
 .pull-history-overlay.el-overlay,.pull-history-overlay .el-overlay-dialog {overflow:hidden;}
-.el-dialog.pull-history-dialog {display:flex;flex-direction:column;max-height:calc(100dvh - 32px);}
-.pull-history-dialog .el-dialog__header {flex:none;}
-.pull-history-dialog .el-dialog__body {min-height:0;max-height:none;overscroll-behavior:contain;}
+.el-dialog.import-dialog {display:flex;flex-direction:column;max-height:calc(100dvh - 32px);}
+.import-dialog > .el-dialog__header,.import-dialog > .el-dialog__footer {flex:none;}
+.import-dialog > .el-dialog__body {min-height:0;min-width:0;overflow-y:auto;scrollbar-gutter:stable;padding-right:6px;overscroll-behavior:contain;}
 .pull-history-dialog .import-log {max-height:none;overflow:visible;}
 .pull-history-dialog h2 {color:var(--ui-text);font-size:calc(18px * var(--text-scale));font-weight:650;}
 .pull-history-dialog .editor-actions {flex-wrap:wrap;}
@@ -188,7 +188,6 @@ input[type=radio],input[type=checkbox] {accent-color:var(--ui-action);}
 .copy-bubble:hover {background:var(--ui-primary);color:white;}
 .copy-bubble>span {font-size:24px;line-height:1;}
 .copy-bubble small {color:var(--ui-action);}
-.character-dialog .el-dialog__body {max-height:66vh;}
 .capture-step {padding:14px;margin-bottom:12px;border:1px solid var(--ui-border);border-radius:10px;}
 .capture-step.is-complete {color:var(--ui-success);background:var(--ui-success-bg);border-color:var(--ui-success-border);}
 .capture-step.is-current {color:var(--ui-text);background:var(--ui-selected);border-color:var(--ui-action);}

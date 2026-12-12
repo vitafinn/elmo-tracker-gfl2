@@ -65,6 +65,45 @@ func TestGachaLayouts(t *testing.T) {
 	}
 }
 
+func TestGachaBannerMetadata(t *testing.T) {
+	langID := func(id uint64) string {
+		return string(protowire.AppendVarint(protowire.AppendTag(nil, 1, protowire.VarintType), id))
+	}
+	for _, tc := range []struct {
+		title string
+		want  int64
+	}{{langID(81), 81}, {"legacy text", 0}, {"", 0}} {
+		fixture := gachaFixture(3, map[protowire.Number]string{9: langID(42), 31: tc.title})
+		_, _, tagSize := protowire.ConsumeTag(fixture)
+		row, _ := protowire.ConsumeBytes(fixture[tagSize:])
+		row = protowire.AppendVarint(protowire.AppendTag(row, 2, protowire.VarintType), 585)
+		data := protowire.AppendBytes(protowire.AppendTag(nil, 1, protowire.BytesType), row)
+		pools, _, err := parseGachaPools(data)
+		if p := pools[100]; err != nil || p.Priority != 585 || p.NameID != 42 || p.TabNameID != tc.want {
+			t.Fatalf("banner metadata = %+v, %v", p, err)
+		}
+	}
+}
+
+func TestBoxRewardTiers(t *testing.T) {
+	for name, fields := range map[string]map[protowire.Number]string{
+		"current": {21: "5:0.0189", 22: "5:1021,3:2:25:8301,2:1,4:0:-2:0.0189", 23: "4:11007", 27: "5:1039"},
+		"legacy":  {21: "3:2:25:8301,2:1", 22: "5:1021,4:11007", 28: "5:1039"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pools, ranks, err := parseGachaPools(gachaFixture(8, fields))
+			want := map[int64]int{1: 2, 2: 3, 25: 3, 8301: 3, 1021: 5, 11007: 4}
+			if err != nil || !reflect.DeepEqual(pools[100].BoxTiers, want) || ranks[2] != 0 {
+				t.Fatalf("box tiers %v, fallback ranks %v, err %v", pools[100].BoxTiers, ranks, err)
+			}
+			pools, _, err = parseGachaPools(gachaFixture(3, fields))
+			if err != nil || pools[100].BoxTiers != nil {
+				t.Fatalf("normal pool metadata: %+v, %v", pools[100], err)
+			}
+		})
+	}
+}
+
 func TestSelectorDefaultIsNotHistoricalChoice(t *testing.T) {
 	for _, typ := range []uint64{6, 7} {
 		pools, _, err := parseGachaPools(gachaFixture(typ, map[protowire.Number]string{27: "5:1039", 29: "5:10393"}))

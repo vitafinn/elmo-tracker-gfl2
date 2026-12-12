@@ -238,6 +238,7 @@ func commitHistory(ctx context.Context, engine *xorm.Engine, user model.User, ex
 	}
 
 	added := make([][]model.Record, len(staged))
+	addedCount := 0
 	for i, pool := range staged {
 		if len(pool.records) == 0 {
 			continue
@@ -246,6 +247,16 @@ func commitHistory(ctx context.Context, engine *xorm.Engine, user model.User, ex
 		if err != nil {
 			return nil, fmt.Errorf("pool %d: %w", pool.poolType, err)
 		}
+		addedCount += len(added[i])
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := saveHistoryCheck(tx, user.Id, HistoryCheck{CheckedAt: time.Now().Unix(), AddedCount: addedCount}); err != nil {
+		return nil, fmt.Errorf("failed to save history check: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("failed to commit import: %w", err)

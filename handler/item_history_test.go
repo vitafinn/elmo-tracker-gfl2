@@ -208,7 +208,14 @@ func TestPoolStatsAndAcquisitionWithMissingItemTable(t *testing.T) {
 	}
 	banner = protowire.AppendString(protowire.AppendTag(banner, 22, protowire.BytesType), "4:21101,5:21105")
 	banner = protowire.AppendString(protowire.AppendTag(banner, 27, protowire.BytesType), "5:21105:21106")
+	title := protowire.AppendVarint(protowire.AppendTag(nil, 1, protowire.VarintType), 42)
+	banner = protowire.AppendBytes(protowire.AppendTag(banner, 31, protowire.BytesType), title)
 	writePullTable(t, user, "GachaData", protowire.AppendBytes(protowire.AppendTag(nil, 1, protowire.BytesType), banner))
+	lang, err := proto.Marshal(&pb.LangPackageTableEnusData{Units: []*pb.LangPackageTableEnus{{Id: 42, Content: "Official tab title"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writePullTable(t, user, "LangPackageTableEnusData", lang)
 
 	itemIDs := []int64{21101, 9010, 1015, 21105, 1015, 9010, 21106, 9010}
 	records := make([]model.Record, 0, len(itemIDs))
@@ -224,7 +231,7 @@ func TestPoolStatsAndAcquisitionWithMissingItemTable(t *testing.T) {
 		t.Fatalf("pool stats: %+v, %v", info, err)
 	}
 	featured := info.RecordList[2]
-	if featured.ID != "4" || !featured.TargetKnown || featured.IsMissing || featured.SequenceEstimated || featured.Count != 1 {
+	if featured.ID != "4" || featured.BannerName != "Official tab title" || !featured.TargetKnown || featured.IsMissing || featured.SequenceEstimated || featured.Count != 1 {
 		t.Fatalf("featured membership and reset: %+v", featured)
 	}
 	history, err := app.GetItemHistory(user.Id, 21105)
@@ -236,7 +243,7 @@ func TestPoolStatsAndAcquisitionWithMissingItemTable(t *testing.T) {
 		t.Fatalf("unknown intervening pull: %+v, %v", history, err)
 	}
 	page, err := app.GetRecordedPulls(user.Id, 3, "9010", 1)
-	if err != nil || page.Total != 3 || page.Records[0].Rank != 0 {
+	if err != nil || page.Total != 3 || page.Records[0].Rank != 0 || page.Records[0].BannerName != featured.BannerName {
 		t.Fatalf("missing metadata search: %+v, %v", page, err)
 	}
 }

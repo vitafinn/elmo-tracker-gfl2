@@ -35,12 +35,13 @@ const (
 )
 
 type GameUserInfo struct {
-	IdentitySource  string
-	Uid             uint64
-	GameServer      gameServer
-	GameDataDir     string
-	GameAccessToken string
-	GachaRecordUrl  string
+	IdentitySource   string
+	ConnectionSource string
+	Uid              uint64
+	GameServer       gameServer
+	GameDataDir      string
+	GameAccessToken  string
+	GachaRecordUrl   string
 }
 
 func ExtractUserInfoCN() (*GameUserInfo, error) {

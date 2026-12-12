@@ -8,8 +8,9 @@ import (
 )
 
 type OutfitPoolInfo struct {
-	MainItem int64
-	Rewards  map[int64]string
+	MainItem    int64
+	ThemeNameID int64
+	Rewards     map[int64]string
 }
 
 func outfitRewards(text, category string, result map[int64]string) {
@@ -59,7 +60,10 @@ func parseOutfitPools(data []byte) (map[int64]OutfitPoolInfo, error) {
 				return nil, err
 			}
 			if numbers[1] > 0 {
-				info := OutfitPoolInfo{MainItem: numbers[11], Rewards: make(map[int64]string)}
+				info := OutfitPoolInfo{
+					MainItem: numbers[11], ThemeNameID: optionalLangStringID(texts[2]),
+					Rewards: make(map[int64]string),
+				}
 				outfitRewards(texts[9], "", info.Rewards)
 				outfitRewards(texts[7], "limited", info.Rewards)
 				result[numbers[1]] = info

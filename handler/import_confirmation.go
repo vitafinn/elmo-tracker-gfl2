@@ -20,6 +20,8 @@ var (
 	errImportConnectionUnavailable = errors.New("IMPORT_CONNECTION_UNAVAILABLE")
 	errImportCredentialsRejected   = errors.New("IMPORT_CREDENTIALS_REJECTED")
 	errImportReviewChanged         = errors.New("IMPORT_REVIEW_CHANGED")
+	errSavedConnectionBusy         = errors.New("SAVED_CONNECTION_BUSY")
+	errSavedConnectionUnavailable  = errors.New("SAVED_CONNECTION_UNAVAILABLE")
 )
 
 type ImportAccount struct {
@@ -29,11 +31,12 @@ type ImportAccount struct {
 }
 
 type ImportPreview struct {
-	Ticket         string
-	Selected       *ImportAccount
-	Connected      *ImportAccount
-	IdentitySource string
-	Status         string
+	Ticket           string
+	Selected         *ImportAccount
+	Connected        *ImportAccount
+	IdentitySource   string
+	ConnectionSource string
+	Status           string
 }
 
 type preparedImport struct {
@@ -119,7 +122,9 @@ func (a *App) reviewImportAccount(info *service.GameUserInfo, selectedID int64, 
 	default:
 		method = "saved"
 	}
-	preview := ImportPreview{Selected: selected, Connected: connected, IdentitySource: method}
+	preview := ImportPreview{
+		Selected: selected, Connected: connected, IdentitySource: method, ConnectionSource: info.ConnectionSource,
+	}
 	switch {
 	case newAccount && connected.LocalID != "":
 		preview.Status = "alreadyExists"

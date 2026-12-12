@@ -51,7 +51,39 @@ func itemSearchNames(id int64, items map[int64]*pb.Item, languages []map[int64]s
 	return names
 }
 
+func (metadata pullMetadata) bannerName(banner service.GachaPoolInfo) string {
+	if banner.PoolType == 3 || banner.PoolType == 4 {
+		if name := metadata.featuredItemNames(banner); name != "" {
+			return name
+		}
+		if name := localizedPullName(banner.TabNameID, metadata.languages); name != "" {
+			return name
+		}
+	}
+	return localizedPullName(banner.NameID, metadata.languages)
+}
+
+func (metadata pullMetadata) featuredItemNames(banner service.GachaPoolInfo) string {
+	ids := make([]int64, 0, len(banner.UpItem))
+	for id := range banner.UpItem {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	names := make([]string, 0, len(ids))
+	for _, id := range ids {
+		name := localizedPullName(metadata.items[id].GetName().GetId(), metadata.languages)
+		if name == "" {
+			return ""
+		}
+		names = append(names, name)
+	}
+	return strings.Join(names, " / ")
+}
+
 func localizedPullName(nameID int64, languages []map[int64]string) string {
+	if nameID <= 0 {
+		return ""
+	}
 	for _, language := range languages {
 		if name := strings.TrimSpace(language[nameID]); name != "" {
 			return name

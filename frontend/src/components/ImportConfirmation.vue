@@ -46,9 +46,11 @@ async function confirm() {
   const review = flow.beginImport()
   const account = review?.Connected
   if (!review || !account) return
+  const selectedAtConfirm = users.userId
   const removeAfterImport = security.removeAfterImport
   try {
     const result = await ConfirmImport(review.Ticket, account.UID)
+    users.historyCheckCommitted()
     const count = (result.DiffList || []).reduce((sum, diff) => sum + diff.Count, 0)
     flow.result = t(count === 0 ? 'guide.noNewRecords' : 'guide.imported', {count, server: t('server.' + account.Server), uid: account.UID})
     flow.lastResult = flow.result
@@ -63,10 +65,10 @@ async function confirm() {
     if (removeAfterImport) await security.remove()
     else await security.refresh()
     await users.updateUserList()
-    const user = account.LocalID
-      ? users.userList.find(item => String(item.id) === account.LocalID)
-      : users.userList.find(item => item.server === account.Server && String(item.uid) === account.UID)
-    if (user && user.id !== users.userId) await users.updateUserId(user.id)
+    if (!account.LocalID && users.userId === selectedAtConfirm) {
+      const user = users.userList.find(item => item.server === account.Server && String(item.uid) === account.UID)
+      if (user) await users.updateUserId(user.id)
+    }
     await pools.updatePoolInfo()
     if (pools.loadError) flow.refreshError = t('guide.loadFailed')
   } catch (err) {
@@ -91,15 +93,17 @@ async function confirm() {
             <dd v-else>{{ t('importReview.noneSelected') }}</dd>
           </div>
           <div>
-            <dt>{{ t('importReview.connected') }}</dt>
+            <dt>{{ t(flow.preview.ConnectionSource === 'sidecar' ? 'savedConnection.title' : 'importReview.connected') }}</dt>
             <dd><strong>{{ connected.UID }}</strong> <small>{{ t('server.' + connected.Server) }}</small></dd>
           </div>
         </dl>
         <p class="review-source">{{ t('importReview.sources.' + flow.preview.IdentitySource) }}</p>
       </div>
       <div class="review-actions">
-        <button v-if="switchId" type="button" class="text-link" :disabled="reconnectDisabled || switching" @click="switchAccount">{{ t('importReview.switchAccount') }}</button>
-        <button type="button" class="action-button primary-action" :disabled="reconnectDisabled || switching" @click="emit('reconnect')">{{ t('guide.reconnect') }}</button>
+        <button v-if="switchId" type="button" class="text-link" :disabled="reconnectDisabled || switching" @click="switchAccount">{{ flow.preview.Status === 'mismatch' ? t('savedConnection.switchTo', {uid: connected.UID}) : t('importReview.switchAccount') }}</button>
+        <button type="button" class="action-button primary-action" :disabled="reconnectDisabled || switching" @click="emit('reconnect')">
+          {{ flow.preview.Status === 'mismatch' && flow.preview.Selected ? t('savedConnection.connectTo', {uid: flow.preview.Selected.UID}) : t('guide.reconnect') }}
+        </button>
       </div>
     </template>
     <template v-else>

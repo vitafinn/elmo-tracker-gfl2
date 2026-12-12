@@ -6,7 +6,7 @@
 
 Select **Update pull history** in the header after making more pulls. A reusable connection opens **Review account** immediately. If setup opens, reconnect through Access Record in the game and return to the tracker for account review. Use the same UID and identification method to keep history together.
 
-A saved connection is separate from the pull database. If its UID or region differs from the history you’re viewing, the tracker blocks the update and shows both accounts. Reconnect the selected account or explicitly switch to the connected account if it already has a saved history. To start a separate history, choose **Add another account** from the UID menu in the header and connect that account in the game.
+A saved connection is separate from the pull database. If its UID or region differs from the history you’re viewing, the tracker blocks the update and shows both accounts. Choose **Connect** followed by the UID shown in the button to reconnect the account you’re viewing. The switch action is available when the connected account already has saved history. In the UID menu, **Forget saved connection** clears the reusable connection for this app copy and keeps your records. Use **Add another account** for a separate history.
 
 An import saves the account and new pulls together after the history pages are fetched. If the connection stalls or the server repeats a page, the import stops and you can retry.
 
@@ -48,6 +48,6 @@ wails dev
 wails build -o ElmoTracker.exe
 ```
 
-The executable is written to `build/bin/`. Run `node scripts/release-preflight.mjs` before publishing source. See [launch preparation](LAUNCH.md) for release packaging, repository discovery, and the remaining live checks.
+The executable is written to `build/bin/`. Run `node scripts/release-preflight.mjs` before publishing source. See the [release maintenance guide](https://github.com/vitafinn/elmo-tracker-gfl2/blob/main/docs/LAUNCH.md) for release packaging, repository discovery, and the remaining live checks.
 
 

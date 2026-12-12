@@ -8,22 +8,22 @@ Set-Location -LiteralPath $repoRoot
 $releaseRoot=Join-Path $repoRoot "build/release/$Version"
 if (Test-Path -LiteralPath $releaseRoot) { throw 'This release folder already exists. Choose a new version; no files were replaced.' }
 $exePath=(Resolve-Path -LiteralPath $Executable).Path
+node scripts/release-preflight.mjs
+if ($LASTEXITCODE -ne 0) { throw 'Release preflight failed.' }
 New-Item -ItemType Directory -Path $releaseRoot | Out-Null
 $package=Join-Path $releaseRoot 'ElmoTracker'
 New-Item -ItemType Directory -Path $package | Out-Null
 Copy-Item -LiteralPath $exePath -Destination (Join-Path $package 'ElmoTracker.exe')
 Copy-Item -LiteralPath LICENSE,README.md -Destination $package
-Copy-Item -LiteralPath docs -Destination (Join-Path $package 'docs') -Recurse
-$source=Join-Path $releaseRoot 'source'
-node scripts/release-preflight.mjs --export $source
-if ($LASTEXITCODE -ne 0) { throw 'Source preflight failed; do not distribute this folder.' }
-Compress-Archive -LiteralPath $package -DestinationPath (Join-Path $releaseRoot "ElmoTracker-$Version-windows-x64.zip")
-# Compress-Archive can omit dotfiles: use .NET to include .github and .gitignore.
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-[System.IO.Compression.ZipFile]::CreateFromDirectory($source,(Join-Path $releaseRoot "ElmoTracker-$Version-source.zip"))
-Get-ChildItem -LiteralPath $releaseRoot -Filter '*.zip' | ForEach-Object {
- $hash=Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256
- "$($hash.Hash.ToLowerInvariant())  $($_.Name)"
-} | Set-Content -LiteralPath (Join-Path $releaseRoot 'SHA256SUMS.txt')
+$packageDocs=Join-Path $package 'docs'
+New-Item -ItemType Directory -Path $packageDocs | Out-Null
+Get-ChildItem -LiteralPath docs | Where-Object { $_.Name -notin @('LAUNCH.md', 'RELEASE_NOTES.md') } | ForEach-Object {
+ Copy-Item -LiteralPath $_.FullName -Destination $packageDocs -Recurse
+}
+$zipName="ElmoTracker-$Version-windows-x64.zip"
+$zipPath=Join-Path $releaseRoot $zipName
+Compress-Archive -LiteralPath $package -DestinationPath $zipPath
+$hash=Get-FileHash -LiteralPath $zipPath -Algorithm SHA256
+"$($hash.Hash.ToLowerInvariant())  $zipName" | Set-Content -LiteralPath (Join-Path $releaseRoot 'SHA256SUMS.txt')
 Write-Output "Release candidate ready: $releaseRoot"
 

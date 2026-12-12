@@ -14,12 +14,24 @@ async function locale(name) {
 }
 function flatten(obj,prefix='') {return Object.fromEntries(Object.entries(obj).flatMap(([key,value])=>typeof value==='string'?[[prefix+key,value]]:Object.entries(flatten(value,prefix+key+'.'))))}
 const english=flatten(await locale('en'))
+const params=text=>[...text.matchAll(/\{(\w+)\}/g)].map(match=>match[1]).sort()
+
+for (const [name, script] of [['ja', /[ぁ-んァ-ン㐀-鿿]/], ['kr', /[가-힣]/]]) {
+ test(`${name} localizes Mystery Box and recorded pull controls`, async () => {
+  const translated = flatten(await locale(name))
+  for (const path of Object.keys(english).filter(key => /^(mysteryBox|recordedPulls)\./.test(key))) {
+   assert.equal(typeof translated[path], 'string', `missing ${path}`)
+   assert.notEqual(translated[path], english[path], `untranslated ${path}`)
+   if (path !== 'recordedPulls.stars') assert.match(translated[path], script, `untranslated ${path}`)
+   assert.deepEqual(params(translated[path]), params(english[path]))
+  }
+ })
+}
 for(const name of ['zh-CN','zh-TW']) {
  test(`${name} has every English message and matching interpolation parameters`,async()=>{
   const translated=flatten(await locale(name))
   for(const [key,value] of Object.entries(english)) {
    assert.equal(typeof translated[key],'string',`missing ${key}`)
-   const params=text=>[...text.matchAll(/\{(\w+)\}/g)].map(match=>match[1]).sort()
    assert.deepEqual(params(translated[key]),params(value),`parameters differ in ${key}`)
    // Publisher brand names remain unchanged in every language.
    if(key==='window.title') assert.equal(translated[key],'Elmo Tracker')

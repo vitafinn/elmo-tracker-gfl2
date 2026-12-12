@@ -24,6 +24,7 @@ type OutfitRecord struct {
 type OutfitSeason struct {
 	ID           int64          `json:"id"`
 	Name         string         `json:"name"`
+	ThemeName    string         `json:"themeName,omitempty"`
 	StartTime    int64          `json:"startTime"`
 	EndTime      int64          `json:"endTime"`
 	Status       string         `json:"status"`
@@ -33,6 +34,7 @@ type OutfitSeason struct {
 	NormalCount  int64          `json:"normalCount"`
 	UnknownCount int64          `json:"unknownCount"`
 	MainOutfit   string         `json:"mainOutfit"`
+	DollName     string         `json:"dollName,omitempty"`
 	MainOutfitAt int64          `json:"mainOutfitAt"`
 	Records      []OutfitRecord `json:"records"`
 }
@@ -41,17 +43,15 @@ type OutfitInfo struct {
 	Seasons    []OutfitSeason `json:"seasons"`
 }
 
-func outfitItemName(id int64, items map[int64]*pb.Item, lang map[int64]string) string {
-	if item := items[id]; item != nil && item.Name != nil {
-		if name := lang[item.Name.Id]; name != "" {
-			return name
-		}
+func outfitItemName(id int64, items map[int64]*pb.Item, languages []map[int64]string) string {
+	if name := localizedPullName(items[id].GetName().GetId(), languages); name != "" {
+		return name
 	}
 	return fmt.Sprintf("Item #%d", id)
 }
 
 // Every access is retained, including currency and rewards absent from client tables.
-func buildOutfitInfo(records []model.Record, poolType int64, pools map[int64]service.GachaPoolInfo, outfits map[int64]service.OutfitPoolInfo, items map[int64]*pb.Item, lang map[int64]string, now int64) OutfitInfo {
+func buildOutfitInfo(records []model.Record, poolType int64, pools map[int64]service.GachaPoolInfo, outfits map[int64]service.OutfitPoolInfo, outfitDolls map[int64]int64, items map[int64]*pb.Item, languages []map[int64]string, now int64) OutfitInfo {
 	info := OutfitInfo{Seasons: make([]OutfitSeason, 0)}
 	seasons := make(map[int64]*OutfitSeason)
 	ensure := func(id int64) *OutfitSeason {
@@ -59,7 +59,12 @@ func buildOutfitInfo(records []model.Record, poolType int64, pools map[int64]ser
 			return existing
 		}
 		meta := pools[id]
-		season := &OutfitSeason{ID: id, Name: lang[meta.NameID], StartTime: meta.StartTime, EndTime: meta.EndTime, Status: "unknown", Records: make([]OutfitRecord, 0)}
+		outfit := outfits[id]
+		season := &OutfitSeason{
+			ID: id, Name: localizedPullName(meta.NameID, languages),
+			ThemeName: localizedPullName(outfit.ThemeNameID, languages),
+			StartTime: meta.StartTime, EndTime: meta.EndTime, Status: "unknown", Records: make([]OutfitRecord, 0),
+		}
 		if season.Name == "" {
 			season.Name = fmt.Sprintf("Outfit Procurement #%d", id)
 		}
@@ -68,8 +73,10 @@ func buildOutfitInfo(records []model.Record, poolType int64, pools map[int64]ser
 		} else if meta.StartTime > 0 && meta.StartTime <= now && now <= meta.EndTime {
 			season.Status = "active"
 		}
-		if outfit := outfits[id]; outfit.MainItem > 0 {
-			season.MainOutfit = outfitItemName(outfit.MainItem, items, lang)
+		if outfit.MainItem > 0 {
+			season.MainOutfit = outfitItemName(outfit.MainItem, items, languages)
+			doll := items[outfitDolls[outfit.MainItem]]
+			season.DollName = localizedPullName(doll.GetName().GetId(), languages)
 		}
 		seasons[id] = season
 		return season
@@ -101,14 +108,14 @@ func buildOutfitInfo(records []model.Record, poolType int64, pools map[int64]ser
 		if record.ItemId == outfits[record.PoolId].MainItem && season.MainOutfitAt == 0 {
 			season.MainOutfitAt = season.TotalCount
 		}
-		season.Records = append(season.Records, OutfitRecord{ID: strconv.FormatUint(record.Id, 10), ItemID: record.ItemId, Name: outfitItemName(record.ItemId, items, lang), Category: category, AccessNumber: season.TotalCount, Timestamp: record.Timestamp})
+		season.Records = append(season.Records, OutfitRecord{ID: strconv.FormatUint(record.Id, 10), ItemID: record.ItemId, Name: outfitItemName(record.ItemId, items, languages), SearchNames: itemSearchNames(record.ItemId, items, languages), Category: category, AccessNumber: season.TotalCount, Timestamp: record.Timestamp})
 	}
 	for _, season := range seasons {
 		slices.Reverse(season.Records)
 		info.Seasons = append(info.Seasons, *season)
 	}
 	slices.SortFunc(info.Seasons, func(a, b OutfitSeason) int {
-		return compareBannerOrder(a.Status, a.StartTime, a.ID, b.Status, b.StartTime, b.ID)
+		return compareBannerOrder(a.Status, pools[a.ID].Priority, a.StartTime, a.ID, b.Status, pools[b.ID].Priority, b.StartTime, b.ID)
 	})
 	return info
 }
@@ -148,13 +155,10 @@ func (a *App) GetOutfitInfo(userID, poolType int64) (OutfitInfo, error) {
 	if err != nil {
 		log.Warn().Err(err).Msg("Outfit reward categories unavailable")
 	}
-	info := buildOutfitInfo(records, poolType, pools, outfits, items, lang, time.Now().Unix())
-	languages := searchLanguages(user.GameDataDir, user.GameServer, lang)
-	for i := range info.Seasons {
-		for j := range info.Seasons[i].Records {
-			record := &info.Seasons[i].Records[j]
-			record.SearchNames = itemSearchNames(record.ItemID, items, languages)
-		}
+	outfitDolls, err := service.GetOutfitDollMap(user.GameDataDir, user.GameServer, items)
+	if err != nil {
+		log.Warn().Err(err).Msg("Outfit doll owners unavailable")
 	}
-	return info, nil
+	languages := searchLanguages(user.GameDataDir, user.GameServer, lang, langSetting)
+	return buildOutfitInfo(records, poolType, pools, outfits, outfitDolls, items, languages, time.Now().Unix()), nil
 }

@@ -24,7 +24,7 @@ function apply() {
 </script>
 <template>
  <button class="header-control" style="--wails-draggable:no-drag" @click="open">{{ $t('appearance.title') }}</button>
- <el-dialog v-model="visible" class="import-dialog appearance-dialog" width="620" :title="$t('appearance.title')">
+ <el-dialog v-model="visible" class="import-dialog appearance-dialog" modal-class="app-dialog-overlay" align-center append-to-body width="620" :title="$t('appearance.title')">
   <div class="import-guide">
    <fieldset class="appearance-options"><legend>{{ $t('appearance.poolNavigation') }}</legend>
     <label class="appearance-option pool-visibility-option" :class="{chosen: hideUnusedPools}">

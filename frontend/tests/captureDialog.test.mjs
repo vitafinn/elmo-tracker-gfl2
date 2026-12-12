@@ -30,7 +30,8 @@ async function dialog({flow = {}, ...state} = {}) {
   const defaults = {captured: false, busy: false, preparing: false, confirming: false, error: '', result: ''}
   return renderComponent(dialogRender, {
     security: {busy: false, removeAfterImport: true}, users: {}, setCleanup: noop,
-    beforeClose: noop, start: noop, stop: noop, removed: noop, reconnect: noop,
+    beforeClose: noop, start: noop, stop: noop, removed: noop, reconnect: noop, connectionForgotten: noop,
+    forgetting: false, captureLocked: false,
     installCertificate: noop, backFromCertificate: noop,
     visible: true, active: false, starting: false, stopping: false, receivedHistory: false, captureInProgress: false,
     error: '', invalidUid: false, certificate: null, checkingCertificate: false, installingCertificate: false,
@@ -39,7 +40,7 @@ async function dialog({flow = {}, ...state} = {}) {
     currentStep: flow.captured ? 2 : state.captureInProgress || state.certificate ? 1 : 0,
     mode: 'manual', uid: '', ...state, flow: {...defaults, ...flow}
   }, {
-    'el-dialog': stub, 'el-button': stub, ImportLog: stub, CaptureSecurity: stub,
+    'el-dialog': stub, 'el-button': stub, ImportLog: stub, CaptureSecurity: stub, SavedConnection: stub,
     ButtonSyncRecords: {render: buttonRender, setup: () => ({flow})},
     ImportConfirmation: {render: () => Vue.h('section', 'account-review')}, ImportSuccess: stub
   })
@@ -163,7 +164,7 @@ test('a matched review shows the account and requires explicit confirmation', as
 })
 
 test('a mismatched connection shows both accounts and cannot start an import', async () => {
-  const mismatch = {...account, Ticket: '', Status: 'mismatch', Connected: {LocalID: '2', UID: '54321', Server: 'us'}}
+  const mismatch = {...account, Ticket: '', Status: 'mismatch', ConnectionSource: 'sidecar', Connected: {LocalID: '2', UID: '54321', Server: 'us'}}
   const calls = []
   const flow = makeStore(async (source, id) => {
     calls.push([source, id]); return id === 1 ? mismatch : {...account, Selected: mismatch.Connected, Connected: mismatch.Connected}
@@ -174,9 +175,12 @@ test('a mismatched connection shows both accounts and cannot start an import', a
   assert.equal(flow.beginImport(), undefined)
   const html = await accountReview(flow.preview, false)
   assert.match(html, /role="alert"[^>]*>.*importReview\.mismatchTitle/)
-  assert.match(html, /importReview\.viewing.*12345.*importReview\.connected.*54321/)
-  assert.match(html, /importReview\.switchAccount/)
+  assert.match(html, /importReview\.viewing.*12345.*savedConnection\.title.*54321/)
+  assert.match(html, /savedConnection\.switchTo/)
+  assert.match(html, /savedConnection\.connectTo/)
   assert.doesNotMatch(html, /importReview\.confirm|importReview\.check/)
+  const unknownAccount = await accountReview({...mismatch, Connected: {...mismatch.Connected, LocalID: ''}}, false)
+  assert.doesNotMatch(unknownAccount, /savedConnection\.switchTo/)
   await flow.selectExistingAccount(2)
   assert.deepEqual(calls, [['os', 1], ['os', 2]])
   assert.equal(flow.canConfirm, true)
@@ -291,6 +295,41 @@ async function startCapture(t, backend = {}) {
 
 const settle = () => new Promise(resolve => setImmediate(resolve))
 
+test('footer loads immediately and ignores stale account and refresh responses', async t => {
+  const footer = parse(read('../src/components/AppFooter.vue')).descriptor
+  const users = Vue.reactive({initialized: true, userId: 1, userList: [{id: 1}, {id: 2}], historyCheckRevision: 0})
+  const pending = []
+  const {setup, unmount} = runSetup(footer, {
+    '../../wailsjs/go/handler/App': {GetHistoryCheck: id => new Promise((resolve, reject) => pending.push({id, resolve, reject}))},
+    'vue-i18n': {useI18n: () => ({locale: Vue.ref('en'), t: (key, args) => args?.result ?? key})},
+    '../store/importStore': {useImportStore: () => ({})},
+    '../store/userStore': {useUserStore: () => users}
+  })
+  t.after(unmount)
+  assert.deepEqual(pending.map(request => request.id), [1])
+  users.userId = 2
+  pending[1].resolve({checkedAt: 1000, addedCount: 2})
+  await settle()
+  assert.equal(setup.check.value.addedCount, 2)
+  pending[0].resolve({checkedAt: 1000, addedCount: 4})
+  await settle()
+  assert.equal(setup.check.value.addedCount, 2)
+
+  users.historyCheckRevision++
+  assert.equal(setup.check.value.addedCount, 2)
+  users.historyCheckRevision++
+  pending[3].resolve({checkedAt: 2000, addedCount: 0})
+  pending[2].reject(new Error('stale request failed'))
+  await settle()
+  assert.equal(setup.checkLabel.value, 'historyStatus.noNewPulls')
+  users.userId = 1
+  assert.equal(setup.check.value, null)
+  pending[4].resolve(null)
+  await settle()
+  assert.equal(setup.checkLabel.value, '')
+  assert.deepEqual(pending.map(request => request.id), [1, 2, 2, 2, 1])
+})
+
 test('early capture success waits for startup, stop and setup locks before opening one review', async t => {
   let finishStart, finishStop
   const capture = await startCapture(t, {
@@ -320,6 +359,7 @@ test('early capture success waits for startup, stop and setup locks before openi
   assert.deepEqual(flow.entries.map(entry => entry.stage), ['captureStarted', 'gameCaptured', 'captureReady'])
 
   let imports = 0
+  let historyRefreshes = 0
   const confirmation = parse(read('../src/components/ImportConfirmation.vue')).descriptor
   const review = runSetup(confirmation, {
     '../../wailsjs/go/handler/App': {ConfirmImport: async (ticket, uid) => {
@@ -335,7 +375,7 @@ test('early capture success waits for startup, stop and setup locks before openi
     'vue-i18n': {useI18n: () => ({t: key => key})},
     '../store/importStore': {useImportStore: () => flow},
     '../store/captureSecurityStore': {useCaptureSecurityStore: () => security},
-    '../store/userStore': {useUserStore: () => ({userList: [], updateUserList: noop})},
+    '../store/userStore': {useUserStore: () => ({userList: [], updateUserList: noop, historyCheckCommitted: () => { historyRefreshes++ }})},
     '../store/poolStore': {usePoolStore: () => ({updatePoolInfo: noop})}
   }, {reconnectDisabled: false})
   t.after(review.unmount)
@@ -346,6 +386,7 @@ test('early capture success waits for startup, stop and setup locks before openi
   assert.equal(imports, 0)
   await review.setup.confirm()
   assert.equal(imports, 1)
+  assert.equal(historyRefreshes, 1)
   assert.equal(flow.successVisible, true)
   assert.equal(flow.lastImportEmpty, true)
   assert.equal(flow.lastResult, 'guide.noNewRecords')
@@ -584,5 +625,10 @@ test('header is the sole update entry point and the dialog owns the scroll bound
   assert.match(capture.template.content, /modal-class="pull-history-overlay"\s+width="680" align-center append-to-body/)
   const css = read('../src/appearance.css')
   assert.match(css, /pull-history-overlay \.el-overlay-dialog \{overflow:hidden/)
-  assert.match(css, /pull-history-dialog \{display:flex;flex-direction:column;max-height:calc\(100dvh/)
+  assert.match(css, /\.el-dialog\.import-dialog \{display:flex;flex-direction:column;max-height:calc\(100dvh/)
+  assert.match(css, /\.import-dialog > \.el-dialog__body \{[^}]*overflow-y:auto/)
+  for (const file of ['CharacterDetails', 'ButtonColorPalette', 'HelpDialog']) {
+    const template = parse(read('../src/components/' + file + '.vue')).descriptor.template.content
+    assert.match(template, /modal-class="app-dialog-overlay" align-center append-to-body/)
+  }
 })

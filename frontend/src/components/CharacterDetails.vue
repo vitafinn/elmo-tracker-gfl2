@@ -9,7 +9,7 @@ import {summarizeCopies,withFirstWeapon,outcomeKey,oddsFor} from '../utils/itemH
 import PullTiming from './PullTiming.vue'
 import MilestoneLuck from './MilestoneLuck.vue'
 const props = defineProps<{record:handler.DisplayRecord | null; review?:boolean}>()
-const emit = defineEmits<{close:[]; details:[record:handler.DisplayRecord]}>()
+const emit = defineEmits<{close:[]; closed:[]; details:[record:handler.DisplayRecord]}>()
 const users=useUserStore(), pools=usePoolStore()
 const {t,te}=useI18n()
 const records=ref<handler.DisplayRecord[]>([])
@@ -154,7 +154,7 @@ const openDetails=async(record:handler.DisplayRecord)=>{
 const close=(done?:()=>void)=>{if(saving.value)return;generation++;emit('close');done?.()}
 </script>
 <template>
- <el-dialog :model-value="!!record" class="import-dialog character-dialog" :width="review ? 740 : 850" :title="record?.Name" :before-close="close" :close-on-click-modal="!saving" @opened="onDialogOpen" @update:model-value="(value:boolean)=>{if(!value)close()}">
+ <el-dialog :model-value="!!record" class="import-dialog character-dialog" modal-class="app-dialog-overlay" align-center append-to-body :width="review ? 740 : 850" :title="record?.Name" :before-close="close" :close-on-click-modal="!saving" @opened="onDialogOpen" @closed="emit('closed')" @update:model-value="(value:boolean)=>{if(!value)close()}">
   <div class="character-content" ref="content">
    <template v-if="!review">
    <p v-if="selectedIndex>=0" class="detail-note">{{ t('copyLocation.selected',{number:selectedIndex+1,total:records.length}) }}</p>

@@ -1,70 +1,71 @@
 # Elmo Tracker — GFL2: Exilium Pull Tracker
 
-A Windows gacha pull tracker for **Girls’ Frontline 2: Exilium (GFL2 / GF2)**. Import your procurement history, then view banner pity, doll and weapon copy costs, and outfit records.
+Elmo Tracker is a Windows pull tracker for **Girls’ Frontline 2: Exilium (GFL2 / GF2)**. Import your procurement history to track banner pity, see how many pulls your dolls and weapons cost, and browse Outfit rewards by season.
 
-**[Download for Windows x64](https://github.com/vitafinn/elmo-tracker-gfl2/releases/latest)** · [All releases](https://github.com/vitafinn/elmo-tracker-gfl2/releases) · [中文说明](docs/README.zh-CN.md) · [Report a bug](https://github.com/vitafinn/elmo-tracker-gfl2/issues)
+**[Download for Windows x64](https://github.com/vitafinn/elmo-tracker-gfl2/releases/latest)** · [All releases](https://github.com/vitafinn/elmo-tracker-gfl2/releases) · [简体中文](docs/README.zh-CN.md) · [Report a bug](https://github.com/vitafinn/elmo-tracker-gfl2/issues)
 
-Under **Assets**, choose `ElmoTracker-<version>-windows-x64.zip`.
+Under **Assets**, choose the Windows ZIP named `ElmoTracker-<version>-windows-x64.zip`.
 
-![Elmo Tracker dashboard showing total pulls, current pity, rarity breakdown, and individual pull results](docs/images/overview.png)
+![Demo dashboard showing total pulls, current pity, rarity breakdown, and pull history](docs/images/overview.png)
 
 <details>
-<summary>See copy costs, luck charts, and the import screen</summary>
+<summary>More screenshots (demo data)</summary>
 
-![Copy costs, including preceding losses](docs/images/copy-costs.png)
+![Copy cost breakdown showing pulls spent on doll copies and signature weapon copies](docs/images/copy-costs.png)
 
-![Estimated luck compared with the reference chart](docs/images/luck-comparison.png)
+*Pulls spent on a doll and its signature weapon, including recorded losses.*
 
-![Built-in capture and import](docs/images/import-records.png)
+![Milestone chart showing a recorded V6R1 cost of 582 pulls against a reference median of 613](docs/images/luck-comparison.png)
+
+*Compare a doll and weapon milestone with the reference chart.*
+
+![Outfit season summary and access records with the main outfit unlocked on access eight](docs/images/outfit-history.png)
+
+*Procured Outfit rewards by season.*
+
+![Review account screen showing example account IDs and a confirmation checkbox](docs/images/import-records.png)
+
+*Account review before import, using synthetic IDs.*
 
 </details>
 
-## Install
+## Quick start
 
-Requires **Windows x64** and the **Windows game client**. Elmo Tracker includes the capture tool.
+1. Extract the ZIP to a writable folder and run `ElmoTracker.exe`. Microsoft Defender SmartScreen may show a warning because the app is unsigned. To verify the download, compare the ZIP’s SHA-256 with `SHA256SUMS.txt` from the same release.
+2. Open the **Windows game client** and sign in. Elmo Tracker requires **Windows x64**. It includes import paths for Darkwinter and Haoplay (Global, Asia, Japan, and Korea). Live testing across regions is still incomplete. The China client is unsupported.
 
-1. Extract the Windows ZIP to a folder you can write to.
-2. Run `ElmoTracker.exe` and follow [Import records](#import-records) to connect to the game's Access Record.
+If WebView2 is missing, the app offers to download and run Microsoft’s installer. This requires an internet connection. [Manual WebView2 download](https://developer.microsoft.com/en-us/microsoft-edge/webview2/)
 
-**Updating:** close it, back up `ElmoBeacon.db`, then put the new EXE in the same app folder. Your records and settings stay in place.
+### Import records
 
-If WebView2 is missing, the app offers to download and run Microsoft's installer. It needs an internet connection. [Manual download](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) is only a fallback.
+1. In Elmo Tracker, select **Update pull history**, choose **My game UID**, and enter the numeric UID from your game profile.
+2. Select **Connect to game history**. If setup appears, read it before selecting **Continue to Windows**. Capture temporarily uses a local HTTPS proxy and asks you to trust a local root certificate for your Windows user. Compare the certificate name and fingerprint shown in the app with the name and thumbprint in the Windows prompt, ignoring spaces in the fingerprint. Select **Yes** only if both match and you want to allow capture. Otherwise, select **No**.
+3. In the game, open an active banner → **Details** → **Access Record** in the side tab. If it’s already open, close and reopen it. No pull or purchase is needed.
+4. Return to Elmo Tracker. **Review account** opens automatically when the connection is ready. Verify the UID and region and tick **I’ve checked the UID and region.** Then select **Confirm and import**. When the import finishes, select **View statistics**.
 
-The executable is unsigned. Darkwinter and Haoplay (Global, Asia, Japan, Korea) import paths are included; regional testing is not complete. China-client imports are not supported.
+Darkwinter players can optionally choose **Darkwinter webshop sign-in (Darkwinter only)**. Sign in to the same account in the webshop and the game. Wait for **Webshop UID captured** before opening Access Record. Elmo Tracker receives the UID and history separately, so you’ll need to check that they match.
 
-## Import records
+For later imports, select **Update pull history** again. A reusable connection opens **Review account** directly. If setup opens, reconnect using the same UID and identification method.
 
-1. Open the game and sign in.
-2. In Elmo Tracker, select **Update pull history**, then choose **My game UID**. Enter the UID from your game profile.
-3. Select **Connect to game history**. If setup appears, read the short explanation and select **Continue to Windows**. Check that the Windows prompt names the certificate shown in the app, then select **Yes** to allow capture or **No** to cancel.
-4. In the game, open a running banner → **Details → Access Record** side tab. If Access Record is already open, close and reopen it. No pull or purchase is needed.
-5. Return to Elmo Tracker. **Review account** opens automatically when the connection is ready. Check the UID and region, tick the confirmation box, and select **Confirm and import**. When the import finishes, select **View statistics**.
+- **Account mismatch** shows the saved connection’s account alongside the account you’re viewing. Choose **Connect** with the selected UID to reconnect that account, or **Switch to** with the other UID if it already has saved history. To clear the saved connection and keep your history, choose **Forget saved connection** from the UID menu.
+- **No new records found** means the check completed and there were no records to add. Your saved history is still available.
 
-Darkwinter users can also choose **Darkwinter webshop sign-in**. Follow the app’s steps and wait for **Webshop UID captured** before opening Access Record. Use the same account in the webshop and game; the app cannot verify that they match.
+**Certificate and privacy.** By default, the app removes certificate trust after a successful import. If you cancel or the import fails, use **Remove certificate trust** under **Capture settings**. If account review opens first, select **Reconnect game history** to reach those settings. For proxy recovery and what to keep private when reporting an issue, see the [capture, privacy, and troubleshooting guide](docs/GUIDE.md#capture-privacy-and-troubleshooting).
 
-For later updates, select **Update pull history** again. Review the account for the saved connection, or follow setup when you need to reconnect. Keep using the same UID and identification method.
+**Updating.** Close Elmo Tracker, back up `ElmoBeacon.db`, then replace `ElmoTracker.exe` in your existing app folder.
 
-## Certificate and saved data
+## Explore your history
 
-Capture temporarily uses a local HTTPS proxy and a trusted root certificate. Root trust is a real security permission; read the setup explanation before accepting it. **Remove certificate trust after a successful import** is on by default. You can also remove trust under **Capture settings** in **Update pull history**. If account review opens first, select **Reconnect game history** to reach those settings. A valid saved connection can still sync without reinstalling it.
-
-Keep your app folder. Before updating, close the app and back up `ElmoBeacon.db`. Do not share your database, session files, game logs, or `ca.key` (the certificate’s private signing key). The app shows the certificate folder during setup.
-
-[Certificate details and connection troubleshooting](docs/GUIDE.md#capture-privacy-and-troubleshooting)
-
-## Read your stats
-
-- The sidebar hides unused pools by default. Use **Settings → Hide unused pools** or **Show all pools** in the sidebar to change this.
-- Switch from **Five-star** to **All recorded pulls** in a pool’s history to browse every saved result. Search by reward name or item ID. The list shows 50 pulls per page.
-- Custom and Reunion banners have separate pity counters that expire. Outfit records are grouped by season.
-- Open **View copies & details** to see preceding losses and available doll and weapon costs, including V6R1 and V6R6.
-- In Custom or Reunion **Banner history**, choose **Review label** on a five-star pull to check or correct its target result. Labeling is optional. Choose **Outcome unknown** if you’re unsure.
-- Stats use imported history, not your live inventory. Luck values are estimates; missing records can affect them.
+- **Banner pity and pull history.** See current pity and five-star results, or switch to **All recorded pulls** to search by reward name or item ID. Custom and Reunion banners have separate pity counters that expire when each banner ends.
+- **Doll and signature weapon costs.** Open **View copies & pull costs** for pulls spent per copy, including preceding losses and combined costs such as V6R1 and V6R6 where the records support them.
+- **Pull timing and luck.** See whether a five-star arrived early or late. Compare the recorded cost of a milestone such as V6R1 with an approximate reference chart.
+- **Mystery Box.** See recorded pulls since your last Peritya, expand copy dates and gaps, or open **Drops by reward** to see the saved pulls and estimated resources for a date range.
+- **Outfit rewards.** Browse recorded rewards by season and see which access unlocked the main outfit.
 
 ## Maintenance and credits
 
-Elmo Tracker is a fork of [ElmoBeacon](https://github.com/MatchaCabin/ElmoBeacon) focused on bug fixes and game compatibility. No new features or regular release schedule are planned. English and Chinese interfaces are included.
+Elmo Tracker is an independently maintained fork of [ElmoBeacon](https://github.com/MatchaCabin/ElmoBeacon), focused on reliable imports, readable statistics, and game compatibility. English and Chinese interfaces are available.
 
-Original code and copyright notices are retained under [GPL v3](LICENSE). Release downloads include corresponding source. Chart: 一棵平衡树; English translation: DiggusDBickus. Game names and assets belong to their owners.
+Original code and copyright notices are retained under [GPL v3](LICENSE). Release downloads include corresponding source. Chart by 一棵平衡树. English translation by DiggusDBickus. Game names and assets belong to their respective owners.
 
 [Build instructions](docs/GUIDE.md#develop-and-build) · [Security](SECURITY.md)

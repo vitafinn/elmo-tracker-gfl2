@@ -8,6 +8,8 @@ import (
 
 func TestOutfitRewardsIncludeCurrencyAndLimitedItems(t *testing.T) {
 	row := protowire.AppendVarint(protowire.AppendTag(nil, 1, protowire.VarintType), 98001)
+	theme := protowire.AppendVarint(protowire.AppendTag(nil, 1, protowire.VarintType), 550042)
+	row = protowire.AppendBytes(protowire.AppendTag(row, 2, protowire.BytesType), theme)
 	row = protowire.AppendVarint(protowire.AppendTag(row, 11, protowire.VarintType), 31083)
 	row = protowire.AppendString(protowire.AppendTag(row, 7, protowire.BytesType), "5:31083,4:31086")
 	row = protowire.AppendString(protowire.AppendTag(row, 9, protowire.BytesType), "4:110067,3:272:310054")
@@ -17,7 +19,7 @@ func TestOutfitRewardsIncludeCurrencyAndLimitedItems(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := pools[98001]
-	if p.MainItem != 31083 || p.Rewards[31083] != "limited" || p.Rewards[31086] != "limited" || p.Rewards[110067] != "rare" || p.Rewards[272] != "normal" {
+	if p.MainItem != 31083 || p.ThemeNameID != 550042 || p.Rewards[31083] != "limited" || p.Rewards[31086] != "limited" || p.Rewards[110067] != "rare" || p.Rewards[272] != "normal" {
 		t.Fatal(p)
 	}
 	if _, err := parseOutfitPools([]byte{10, 127}); err == nil {

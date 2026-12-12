@@ -1,5 +1,5 @@
 import {defineStore} from "pinia";
-import {ref} from "vue";
+import {ref, watch} from "vue";
 import {useI18n} from "vue-i18n";
 import {GetSetting, SetSetting} from "../../wailsjs/go/handler/App";
 import {NotifyError} from "../utils/notify.ts";
@@ -28,7 +28,7 @@ const getDefaultLang = () => {
         return 'zh-CN'
     } else if (browserLang.startsWith('ja')) {
         return 'ja'
-    } else if (browserLang.startsWith('kr')) {
+    } else if (browserLang.startsWith('ko')) {
         return 'kr'
     }
 
@@ -38,6 +38,9 @@ const getDefaultLang = () => {
 export const useLangStore = defineStore('lang', () => {
     const {locale} = useI18n()
     const lang = ref('')
+    watch(locale, language => {
+        document.documentElement.lang = language === 'kr' ? 'ko' : language
+    }, {immediate: true, flush: 'sync'})
 
     const updateLang = async (newLang: string) => {
         if (lang.value !== newLang) {

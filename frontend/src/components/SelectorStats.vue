@@ -7,7 +7,7 @@ import {handler} from '../../wailsjs/go/models'
 import PoolRecord from './PoolRecord.vue'
 const props = defineProps<{info: handler.PoolInfo; showAll: boolean}>()
 const {t,locale} = useI18n()
-const emit = defineEmits<{select:[record:handler.DisplayRecord]; review:[record:handler.DisplayRecord]}>()
+const emit = defineEmits<{select:[record:handler.DisplayRecord, trigger:HTMLElement]; review:[record:handler.DisplayRecord, trigger:HTMLElement]}>()
 const query = ref('')
 const history = ref<HTMLElement|null>(null)
 watch(() => query.value.trim(), search => {
@@ -59,7 +59,7 @@ const winRate = (wins: number, attempts: number) => attempts ? `${(100*wins/atte
       <details v-if="!showAll" class="banner-pulls" :open="banner.status === 'active'">
         <summary class="cursor-pointer mb-3">{{ t('gacha.records.title') }}</summary>
         <div class="record-grid selector-record-grid">
-          <PoolRecord v-for="record in recordsByBanner.get(banner.id) || []" :key="record.ID" :record="record" :reviewable="[6,7,-6,-7].includes(record.PoolType)" @select="emit('select',$event)" @review="emit('review',$event)"/>
+          <PoolRecord v-for="record in recordsByBanner.get(banner.id) || []" :key="record.ID" :record="record" :reviewable="[6,7,-6,-7].includes(record.PoolType)" @select="(row, trigger) => emit('select', row, trigger)" @review="(row, trigger) => emit('review', row, trigger)"/>
           <p v-if="!recordsByBanner.get(banner.id)?.length" class="text-gray-400 text-sm">{{ t('selector.noFiveStars') }}</p>
         </div>
       </details>

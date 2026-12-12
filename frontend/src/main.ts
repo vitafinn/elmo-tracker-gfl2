@@ -13,6 +13,7 @@ import zhTW from './i18n/zh-TW.ts';
 import en from './i18n/en';
 import ja from './i18n/ja';
 import kr from './i18n/kr.ts';
+import {savedConnectionMessages} from './i18n/savedConnection';
 
 const pinia = createPinia()
 
@@ -21,11 +22,11 @@ const i18n = createI18n({
     locale: 'en',
     fallbackLocale: 'en',
     messages: {
-        "zh-CN": zhCN,
-        "zh-TW": zhTW,
-        "en": en,
-        "ja": ja,
-        "kr": kr,
+        "zh-CN": {...zhCN, savedConnection: savedConnectionMessages['zh-CN']},
+        "zh-TW": {...zhTW, savedConnection: savedConnectionMessages['zh-TW']},
+        "en": {...en, savedConnection: savedConnectionMessages.en},
+        "ja": {...ja, savedConnection: savedConnectionMessages.ja},
+        "kr": {...kr, savedConnection: savedConnectionMessages.kr},
     }
 })
 

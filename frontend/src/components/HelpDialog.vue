@@ -2,7 +2,7 @@
 const visible = defineModel({type:Boolean,required:true})
 </script>
 <template>
-  <el-dialog v-model="visible" class="import-dialog" width="680" :title="$t('guide.help')">
+  <el-dialog v-model="visible" class="import-dialog" modal-class="app-dialog-overlay" align-center append-to-body width="680" :title="$t('guide.help')">
     <div class="import-guide">
       <section class="guide-step"><h3>{{ $t('guide.helpImport') }}</h3><p>{{ $t('guide.helpImportBody') }}</p></section>
       <section class="guide-step"><h3>{{ $t('guide.helpStats') }}</h3>

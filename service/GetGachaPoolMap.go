@@ -10,24 +10,31 @@ import (
 
 type GachaPoolInfo struct {
 	PoolType  int64
+	Priority  int64
 	NameID    int64
+	TabNameID int64
 	StartTime int64
 	EndTime   int64
 	UpItem    map[int64]struct{}
+	BoxTiers  map[int64]int
 }
 
-// rankItems reads IDs only, ignoring rate decimals and malformed tokens.
 func rankItems(data string) map[int64]int {
+	return parseRankItems(data, 3, 1000)
+}
+
+// parseRankItems reads IDs only, ignoring rate decimals and malformed tokens.
+func parseRankItems(data string, minRank int, minID int64) map[int64]int {
 	result := make(map[int64]int)
 	for _, group := range strings.Split(strings.ReplaceAll(data, "：", ":"), ",") {
 		parts := strings.Split(strings.TrimSpace(group), ":")
 		rank, err := strconv.Atoi(parts[0])
-		if err != nil || rank < 3 || rank > 5 {
+		if err != nil || rank < minRank || rank > 5 {
 			continue
 		}
 		for _, token := range parts[1:] {
 			id, err := strconv.ParseInt(strings.TrimSpace(token), 10, 64)
-			if err == nil && id >= 1000 {
+			if err == nil && id >= minID {
 				result[id] = rank
 			}
 		}
@@ -63,6 +70,15 @@ func gachaFields(data []byte) (map[protowire.Number]int64, map[protowire.Number]
 	return numbers, texts, nil
 }
 
+// Optional names may be absent or use another representation in older tables.
+func optionalLangStringID(text string) int64 {
+	numbers, _, err := gachaFields([]byte(text))
+	if err != nil || numbers[1] <= 0 {
+		return 0
+	}
+	return numbers[1]
+}
+
 func parseGachaPools(data []byte) (map[int64]GachaPoolInfo, map[int64]int, error) {
 	pools := make(map[int64]GachaPoolInfo)
 	ranks := make(map[int64]int)
@@ -86,7 +102,10 @@ func parseGachaPools(data []byte) (map[int64]GachaPoolInfo, map[int64]int, error
 			if id <= 0 || typ <= 0 {
 				return nil, nil, fmt.Errorf("gacha row has no valid ID or type")
 			}
-			info := GachaPoolInfo{PoolType: typ, StartTime: numbers[7], EndTime: numbers[8], UpItem: make(map[int64]struct{})}
+			info := GachaPoolInfo{
+				PoolType: typ, Priority: numbers[2], TabNameID: optionalLangStringID(texts[31]),
+				StartTime: numbers[7], EndTime: numbers[8], UpItem: make(map[int64]struct{}),
+			}
 			if name := texts[9]; name != "" {
 				nameFields, _, err := gachaFields([]byte(name))
 				if err != nil {
@@ -103,6 +122,18 @@ func parseGachaPools(data []byte) (map[int64]GachaPoolInfo, map[int64]int, error
 			for _, f := range allFields {
 				for itemID, rank := range rankItems(texts[f]) {
 					ranks[itemID] = rank
+				}
+			}
+			if typ == 8 {
+				boxFields := allFields
+				if len(parseRankItems(texts[21], 2, 1)) > 0 {
+					boxFields = []protowire.Number{21, 22}
+				}
+				info.BoxTiers = make(map[int64]int)
+				for _, f := range boxFields {
+					for itemID, tier := range parseRankItems(texts[f], 2, 1) {
+						info.BoxTiers[itemID] = tier
+					}
 				}
 			}
 			// Selector tables contain a default choice, not the player's historical choice.

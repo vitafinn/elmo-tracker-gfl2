@@ -57,6 +57,13 @@ export const useImportStore = defineStore('import', () => {
     setupReason.value = reason
   }
 
+  function forgetConnection() {
+    requireConnection('')
+    webshopReady.value = false
+    gameReady.value = false
+    entries.value = []
+  }
+
   function captureReady() {
     captured.value = true
     connectionReady.value = true
@@ -173,7 +180,7 @@ export const useImportStore = defineStore('import', () => {
   return {
     visible, busy, captureLocked, captured, webshopReady, gameReady, error, reviewError, refreshError,
     result, lastSync, lastResult, lastImportEmpty, successVisible, preview, confirming, preparing, acknowledged,
-    connectionReady, reconnecting, newAccount, selectedAccountId, setupReason, openUpdate, reconnect, captureReady,
+    connectionReady, reconnecting, newAccount, selectedAccountId, setupReason, openUpdate, reconnect, captureReady, forgetConnection,
     selectExistingAccount, canConfirm, reviewBlocked, prepareReview, dismissReview, beginImport, failImport,
     verbose, entries, currentProgress, hasImportProgress, addProgress, setVerbose
   }

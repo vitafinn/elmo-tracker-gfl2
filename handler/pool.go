@@ -5,6 +5,7 @@ import (
 	"ElmoBeacon/model"
 	"ElmoBeacon/pb"
 	"ElmoBeacon/service"
+	"cmp"
 	"slices"
 	"strconv"
 	"time"
@@ -36,28 +37,34 @@ type DisplayRecord struct {
 }
 
 type PoolInfo struct {
-	BannerPeriods    []BannerPeriod  `json:"bannerPeriods"`
-	Rank5Spent       float64         `json:"rank5Spent"`
-	ExpiredPity      int64           `json:"expiredPity"`
-	PendingPity      int64           `json:"pendingPity"`
-	UnknownRankCount int64           `json:"unknownRankCount"`
-	TargetAttempts   int64           `json:"targetAttempts"`
-	TargetWins       int64           `json:"targetWins"`
-	UnknownOutcomes  int64           `json:"unknownOutcomes"`
-	PityEstimated    bool            `json:"pityEstimated"`
-	StoredCount      int64           `json:"storedCount"`
-	RecordList       []DisplayRecord `json:"recordList"`
-	TotalCount       int64           `json:"totalCount"`
-	Rank5Count       int64           `json:"rank5Count"`
-	Rank4Count       int64           `json:"rank4Count"`
-	Rank3Count       int64           `json:"rank3Count"`
-	Rank5Rate        float64         `json:"rank5Rate"`
-	Rank4Rate        float64         `json:"rank4Rate"`
-	Rank3Rate        float64         `json:"rank3Rate"`
-	Rank5Avg         float64         `json:"rank5Avg"`
-	Rank5UpAvg       float64         `json:"rank5UpAvg"`
-	MissingCount     int64           `json:"missingCount"`
-	MissingRate      float64         `json:"missingRate"`
+	BannerPeriods    []BannerPeriod   `json:"bannerPeriods"`
+	ActiveBanners    []BannerPeriod   `json:"activeBanners"`
+	LatestPull       int64            `json:"latestPull"`
+	Pity             PityOverview     `json:"pity"`
+	Rank5Spent       float64          `json:"rank5Spent"`
+	ExpiredPity      int64            `json:"expiredPity"`
+	PendingPity      int64            `json:"pendingPity"`
+	UnknownRankCount int64            `json:"unknownRankCount"`
+	TargetAttempts   int64            `json:"targetAttempts"`
+	TargetWins       int64            `json:"targetWins"`
+	UnknownOutcomes  int64            `json:"unknownOutcomes"`
+	PityEstimated    bool             `json:"pityEstimated"`
+	StoredCount      int64            `json:"storedCount"`
+	RecordList       []DisplayRecord  `json:"recordList"`
+	TotalCount       int64            `json:"totalCount"`
+	Rank5Count       int64            `json:"rank5Count"`
+	Rank4Count       int64            `json:"rank4Count"`
+	Rank3Count       int64            `json:"rank3Count"`
+	Rank2Count       int64            `json:"rank2Count"`
+	Rank5Rate        float64          `json:"rank5Rate"`
+	Rank4Rate        float64          `json:"rank4Rate"`
+	Rank3Rate        float64          `json:"rank3Rate"`
+	Rank2Rate        float64          `json:"rank2Rate"`
+	Rank5Avg         float64          `json:"rank5Avg"`
+	Rank5UpAvg       float64          `json:"rank5UpAvg"`
+	MissingCount     int64            `json:"missingCount"`
+	MissingRate      float64          `json:"missingRate"`
+	MysteryBox       *MysteryBoxStats `json:"mysteryBox,omitempty"`
 }
 
 func getItemRank(id int64) int {
@@ -118,8 +125,15 @@ func isStandard5Star(id int64) bool {
 	return std[id]
 }
 
+func itemGrade(item *pb.Item) int {
+	if rank := int(item.GetRank()); rank >= 2 && rank <= 5 {
+		return rank
+	}
+	return 0
+}
+
 func resolvePullRank(itemID int64, item *pb.Item, tableRanks map[int64]int, featured map[int64]struct{}) int {
-	if rank := int(item.GetRank()); rank >= 3 && rank <= 5 {
+	if rank := itemGrade(item); rank != 0 {
 		return rank
 	}
 	if rank := tableRanks[itemID]; rank >= 3 && rank <= 5 {
@@ -185,13 +199,21 @@ func (a *App) GetPoolInfo(userID, poolType int64) (PoolInfo, error) {
 	}
 
 	var recordList []model.Record
-	err = db.Engine.Asc("timestamp", "id").Where("user_id = ? AND pool_type = ?", userID, service.APIPoolType(poolType)).Find(&recordList)
+	err = db.Engine.Asc("timestamp", "id", "rowid").Where("user_id = ? AND pool_type = ?", userID, service.APIPoolType(poolType)).Find(&recordList)
 	if err != nil {
 		return PoolInfo{}, errors.Wrap(err, "load pool history")
 	}
 
-	var poolInfo PoolInfo
 	now := time.Now().Unix()
+	poolInfo := PoolInfo{ActiveBanners: activeLimitedBanners(poolType, now, metadata)}
+	var mysteryBox *mysteryBoxAccumulator
+	if poolType == mysteryBoxPoolType {
+		payouts, err := service.GetMysteryBoxPayouts(user.GameDataDir, user.GameServer, metadata.pools)
+		if err != nil {
+			log.Debug().Err(err).Msg("Mystery Box payouts unavailable")
+		}
+		mysteryBox = newMysteryBoxAccumulator(metadata, payouts)
+	}
 	isSelector := service.APIPoolType(poolType) == 6 || service.APIPoolType(poolType) == 7
 	annotations := make(map[string]string)
 	if isSelector {
@@ -203,11 +225,13 @@ func (a *App) GetPoolInfo(userID, poolType int64) (PoolInfo, error) {
 	periods := make(map[int64]*BannerPeriod)
 	if isSelector {
 		for id, banner := range metadata.pools {
-			if service.DisplayPoolType(banner.PoolType, id, metadata.pools) == poolType && banner.StartTime <= now && banner.EndTime >= now {
+			if service.DisplayPoolType(banner.PoolType, id, metadata.pools) == poolType && bannerIsActive(banner, now) {
 				periods[id] = newBannerPeriod(id, banner)
 			}
 		}
 	}
+	var pity pityHistory
+	selectorPity := make(map[int64]pityHistory)
 	if len(recordList) > 0 {
 		var displayRecordList []DisplayRecord
 		var count, judgeCount int64
@@ -219,9 +243,18 @@ func (a *App) GetPoolInfo(userID, poolType int64) (PoolInfo, error) {
 			if service.DisplayPoolType(record.PoolType, record.PoolId, metadata.pools) != poolType {
 				continue
 			}
+			if validPullTimestamp(record.Timestamp) {
+				poolInfo.LatestPull = record.Timestamp
+			}
 			item := metadata.items[record.ItemId]
 			banner := metadata.pools[record.PoolId]
-			rank := resolvePullRank(record.ItemId, item, metadata.ranks, banner.UpItem)
+			var rank int
+			if mysteryBox != nil {
+				rank = banner.BoxTiers[record.ItemId]
+				mysteryBox.observe(record, rank)
+			} else {
+				rank = resolvePullRank(record.ItemId, item, metadata.ranks, banner.UpItem)
+			}
 
 			var period *BannerPeriod
 			if isSelector {
@@ -240,13 +273,26 @@ func (a *App) GetPoolInfo(userID, poolType int64) (PoolInfo, error) {
 			}
 			count++
 
+			if mysteryBox != nil && rank != 5 && item.GetType() == 10 {
+				names := itemSearchNames(record.ItemId, metadata.items, metadata.languages)
+				icon := dollIconMap[record.ItemId]
+				if icon == "" {
+					icon = "Avatar_Head_Unknown_Spine.png"
+				}
+				displayRecordList = append(displayRecordList, DisplayRecord{
+					ID: strconv.FormatUint(record.Id, 10), ItemID: record.ItemId, ItemType: int64(item.GetType()),
+					PoolType: poolType, BannerID: record.PoolId, BannerName: metadata.bannerName(banner),
+					Name: pullRewardName(record.ItemId, names), SearchNames: names, Icon: icon,
+					Timestamp: record.Timestamp, SequenceEstimated: true,
+				})
+			}
+			var outcome, annotation string
 			if rank == 5 {
 				names := itemSearchNames(record.ItemId, metadata.items, metadata.languages)
 
 				poolInfo.Rank5Count++
 
 				var isMissing, targetKnown bool
-				outcome, annotation := "", ""
 				if isSelector {
 					annotation = annotations[strconv.FormatUint(record.Id, 10)]
 					var eligible bool
@@ -303,7 +349,7 @@ func (a *App) GetPoolInfo(userID, poolType int64) (PoolInfo, error) {
 					ItemType:          int64(item.GetType()),
 					PoolType:          poolType,
 					BannerID:          record.PoolId,
-					BannerName:        localizedPullName(banner.NameID, metadata.languages),
+					BannerName:        metadata.bannerName(banner),
 					Outcome:           outcome,
 					Annotation:        annotation,
 					Name:              pullRewardName(record.ItemId, names),
@@ -323,6 +369,8 @@ func (a *App) GetPoolInfo(userID, poolType int64) (PoolInfo, error) {
 				poolInfo.Rank4Count++
 			} else if rank == 3 {
 				poolInfo.Rank3Count++
+			} else if rank == 2 {
+				poolInfo.Rank2Count++
 			} else {
 				poolInfo.UnknownRankCount++
 				sequenceEstimated = true
@@ -335,6 +383,11 @@ func (a *App) GetPoolInfo(userID, poolType int64) (PoolInfo, error) {
 			if isSelector {
 				period.TailCount = count
 				period.PityEstimated = sequenceEstimated
+				history := selectorPity[record.PoolId]
+				history.observe(record, banner, rank, outcome, now)
+				selectorPity[record.PoolId] = history
+			} else if regularPityCap(poolType) > 0 {
+				pity.observe(record, banner, rank, outcome, now)
 			}
 		}
 
@@ -347,6 +400,7 @@ func (a *App) GetPoolInfo(userID, poolType int64) (PoolInfo, error) {
 			poolInfo.Rank5Rate = float64(poolInfo.Rank5Count) / float64(poolInfo.TotalCount)
 			poolInfo.Rank4Rate = float64(poolInfo.Rank4Count) / float64(poolInfo.TotalCount)
 			poolInfo.Rank3Rate = float64(poolInfo.Rank3Count) / float64(poolInfo.TotalCount)
+			poolInfo.Rank2Rate = float64(poolInfo.Rank2Count) / float64(poolInfo.TotalCount)
 		}
 
 		if poolInfo.Rank5Count > 0 {
@@ -368,8 +422,43 @@ func (a *App) GetPoolInfo(userID, poolType int64) (PoolInfo, error) {
 		finalizeSelectorPeriods(&poolInfo, periods, now)
 		for i := range poolInfo.BannerPeriods {
 			period := &poolInfo.BannerPeriods[i]
-			period.Name = localizedPullName(metadata.pools[period.ID].NameID, metadata.languages)
+			period.Name = metadata.bannerName(metadata.pools[period.ID])
+			period.Pity = selectorPity[period.ID].overview(poolType, period.TotalCount, period.TailCount)
+		}
+	} else {
+		poolInfo.Pity = pity.overview(poolType, poolInfo.TotalCount, poolInfo.StoredCount)
+		for i := range poolInfo.ActiveBanners {
+			period := &poolInfo.ActiveBanners[i]
+			period.Pity = pity.onBanner(poolInfo.Pity, poolType, period.ID)
 		}
 	}
+	if mysteryBox != nil {
+		poolInfo.MysteryBox = mysteryBox.stats()
+	}
 	return poolInfo, nil
+}
+
+func activeLimitedBanners(poolType, now int64, metadata pullMetadata) []BannerPeriod {
+	active := []BannerPeriod{}
+	if poolType != 3 && poolType != 4 {
+		return active
+	}
+	for id, banner := range metadata.pools {
+		if banner.PoolType != poolType || !bannerIsActive(banner, now) {
+			continue
+		}
+		period := newBannerPeriod(id, banner)
+		period.Name = metadata.bannerName(banner)
+		active = append(active, *period)
+	}
+	slices.SortFunc(active, func(a, b BannerPeriod) int {
+		if order := cmp.Compare(b.priority, a.priority); order != 0 {
+			return order
+		}
+		if order := cmp.Compare(a.EndTime, b.EndTime); order != 0 {
+			return order
+		}
+		return cmp.Compare(a.ID, b.ID)
+	})
+	return active
 }

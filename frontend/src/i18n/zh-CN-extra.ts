@@ -1,4 +1,39 @@
 export default {
+  "poolHeadline": {
+    "sharedPity": "已记录的共享保底",
+    "featuredDolls": "当期人形",
+    "featuredWeapons": "当期武器",
+    "outfitSeasons": "外观赛季",
+    "banners": "卡池列表",
+    "openedOn": "{date} 开始",
+    "deadline": "卡池结束",
+    "pityDeadline": "保底到期",
+    "ended": "已结束",
+    "endsIn": "剩余 {duration}",
+    "pityExpiresIn": "保底将在 {duration} 后失效",
+    "endedAt": "已于 {date} 结束",
+    "lessThanMinute": "不到 1 分钟",
+    "unknownRaritySinceReset": "稀有度未知的抽取可能已重置保底",
+    "noPulls": "暂无抽取记录",
+    "remaining": "至多再抽 {count} 次获得五星",
+    "noReset": "没有重置保底的五星记录",
+    "uncertain": "剩余抽数不确定",
+    "targetGuaranteed": "下个五星必为自选目标",
+    "featuredGuaranteed": "下个五星必为当期 UP",
+    "guaranteeReset": "下个五星无目标保底",
+    "guaranteeUnknown": "目标保底状态未知",
+    "share": "{total} 抽中有 {count} 抽 · {rate}",
+    "active": "进行中",
+    "pity": "最近记录的保底进度",
+    "sinceFiveStar": "上次五星后已抽 {count} 次",
+    "pullsRecorded": "已记录 {count} 抽，尚无五星",
+    "estimated": "估算",
+    "latest": "最新抽取记录 {date}"
+  },
+  "pullControl": {
+    "details": "查看 {name} 的详情，{date}，{count} 抽",
+    "review": "核对 {name} 的结果，{date}，{count} 抽"
+  },
   "milestoneLuck": {
     "percentileTitle": "估算图表百分位",
     "explain": "估算方法说明",
@@ -453,6 +488,11 @@ export default {
     "view": "查看统计"
   },
   "recordedPulls": {
+    "clearDateFilter": "清除日期筛选",
+    "clearRewardFilter": "清除奖励筛选",
+    "filteredDates": "日期 · {range}",
+    "details": "详情",
+    "viewDetails": "查看详情",
     "view": "记录视图",
     "fiveStar": "五星",
     "all": "全部已记录抽卡",

@@ -7,7 +7,7 @@ Elmo Tracker is a personally maintained fork of ElmoBeacon. Keep upstream histor
 1. Review the source diff. Never commit databases, tokens, capture URLs, logs, or certificate private keys.
 2. Run the checks and commit the reviewed changes. Push to main.
 3. In GitHub Actions, run **Release** with a new version, such as `0.2.1`.
-4. Review the draft's Windows ZIP, matching source ZIP, checksums, and notes. Publish when ready.
+4. Review the draft's Windows ZIP, `SHA256SUMS.txt`, and release notes. Publish when ready. GitHub generates the **Source code** downloads from the release tag.
 
 The workflow builds the app with the selected version and this repository's Releases link. It does not publish the draft automatically.
 

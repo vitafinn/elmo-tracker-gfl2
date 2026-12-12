@@ -40,15 +40,35 @@ for expiry. Item metadata also reads both layouts so current dolls and weapons
 keep their rarity, copy statistics, and signature weapon links.
 
 **All recorded pulls** lists every saved result for the selected pool, newest first,
-with 50 results per page. Search uses the available item names or the item ID. The
-five-star view remains the default. Saved pulls with unknown rarity still count
-toward the total. If one could have reset pity, the app marks the affected sequence,
-pity, or acquisition cost as estimated.
+with 50 results per page. Search uses the available item names or the item ID.
+The five-star view is the default for regular procurement pools. Saved pulls with
+unknown rarity still count toward the total. If one could have reset pity, the app
+marks the affected sequence, pity, or acquisition cost as estimated.
 
 Validation: go test ./... and npm run build in frontend. ELMOBEACON_TEST_GAME_DATA enables
 read-only installed-client tests; ELMOBEACON_TEST_DB enables a read-only history check.
 Generate Wails bindings with wails generate module before building the frontend when
 Go response types change, then use wails build -s to embed the frontend production build.
+
+## Targeted Procurement and Military Upgrade
+
+The active banners show their featured doll or weapon when the game tables have its name. Targeted Procurement shares one recorded 80-pull counter across its ordinary limited doll banners. Military Upgrade has a separate shared 70-pull counter for its ordinary limited weapon banners. A recorded 5★ resets its category's counter. The targeted doll guarantee after an off-rate 5★ also carries across ordinary Targeted Procurement banners. A countdown uses the server's listed end time. [GFL2 pity rules](https://gametora.com/gfl2/faq#does-the-pity-carry-over-to-the-next-limited-banner)
+
+## Mystery Box
+
+Mystery Box starts with a collapsed summary of recorded doll copies. It uses the
+doll’s name when the game tables identify only one, such as Peritya. Expand the
+summary for dates and recorded pull gaps. When the game tables identify Peritya
+as the sole 5★ drop, the overview shows recorded pulls since her last copy and
+**Peritya only** filters **All pulls**. The counter reports saved history.
+
+**Details** contains item rarity, completed gaps, monthly activity in UTC, and
+five-star shares for recent and lifetime history. Select a reward count in
+**Drops by reward** to open the matching records. Resource totals are estimates
+that apply the currently installed payout table to the saved drops. The date
+range above **Drops by reward** applies to those totals and carries into the
+matching pull history. Date filters follow local calendar days. The monthly
+activity chart uses UTC.
 
 ## Outfit Procurement
 

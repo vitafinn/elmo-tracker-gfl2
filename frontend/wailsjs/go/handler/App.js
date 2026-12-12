@@ -10,6 +10,10 @@ export function FocusCertificatePrompt() {
   return window['go']['handler']['App']['FocusCertificatePrompt']();
 }
 
+export function ForgetSavedConnection() {
+  return window['go']['handler']['App']['ForgetSavedConnection']();
+}
+
 export function GetCaptureSecurityStatus() {
   return window['go']['handler']['App']['GetCaptureSecurityStatus']();
 }
@@ -18,12 +22,28 @@ export function GetDollWeaponHistory(arg1, arg2) {
   return window['go']['handler']['App']['GetDollWeaponHistory'](arg1, arg2);
 }
 
+export function GetHistoryCheck(arg1) {
+  return window['go']['handler']['App']['GetHistoryCheck'](arg1);
+}
+
 export function GetItemHistory(arg1, arg2) {
   return window['go']['handler']['App']['GetItemHistory'](arg1, arg2);
 }
 
 export function GetLatestVersion() {
   return window['go']['handler']['App']['GetLatestVersion']();
+}
+
+export function GetMysteryBoxPulls(arg1, arg2, arg3, arg4, arg5, arg6) {
+  return window['go']['handler']['App']['GetMysteryBoxPulls'](arg1, arg2, arg3, arg4, arg5, arg6);
+}
+
+export function GetMysteryBoxPullsInRange(arg1, arg2, arg3, arg4, arg5, arg6, arg7) {
+  return window['go']['handler']['App']['GetMysteryBoxPullsInRange'](arg1, arg2, arg3, arg4, arg5, arg6, arg7);
+}
+
+export function GetMysteryBoxRewardRange(arg1, arg2, arg3) {
+  return window['go']['handler']['App']['GetMysteryBoxRewardRange'](arg1, arg2, arg3);
 }
 
 export function GetOutfitInfo(arg1, arg2) {
@@ -56,6 +76,10 @@ export function GetUserList() {
 
 export function GetVersion() {
   return window['go']['handler']['App']['GetVersion']();
+}
+
+export function HasSavedConnection() {
+  return window['go']['handler']['App']['HasSavedConnection']();
 }
 
 export function InstallCaptureCertificate(arg1) {

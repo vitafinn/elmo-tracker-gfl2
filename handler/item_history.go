@@ -22,6 +22,7 @@ type RecordedPull struct {
 	ItemID     int64  `json:"itemId"`
 	Name       string `json:"name"`
 	Rank       int    `json:"rank"`
+	DropTier   int    `json:"dropTier,omitempty"`
 	BannerID   int64  `json:"bannerId"`
 	BannerName string `json:"bannerName"`
 	Timestamp  int64  `json:"timestamp"`
@@ -39,6 +40,30 @@ func (a *App) GetRecordedPulls(userID, poolType int64, query string, page int) (
 	if poolType == 9 || poolType == 10 {
 		return RecordedPullPage{}, errors.New("outfit categories use outfit history")
 	}
+	return a.getRecordedPulls(userID, poolType, false, 0, 0, query, page, nil)
+}
+
+// GetMysteryBoxPulls searches saved Mystery Box pulls with optional reward filters.
+func (a *App) GetMysteryBoxPulls(userID int64, dollsOnly bool, itemID int64, boxTier int, query string, page int) (RecordedPullPage, error) {
+	if boxTier != 0 && boxTier != 5 {
+		return RecordedPullPage{}, errors.New("Mystery Box tier must be 0 or 5")
+	}
+	return a.getRecordedPulls(userID, mysteryBoxPoolType, dollsOnly, itemID, boxTier, query, page, nil)
+}
+
+// GetMysteryBoxPullsInRange searches only dated pulls within the selected period.
+func (a *App) GetMysteryBoxPullsInRange(userID, itemID int64, boxTier int, startInclusive, endExclusive int64, query string, page int) (RecordedPullPage, error) {
+	dateFilter, err := mysteryBoxDateFilter(startInclusive, endExclusive)
+	if err != nil {
+		return RecordedPullPage{}, err
+	}
+	if boxTier != 0 && boxTier != 5 {
+		return RecordedPullPage{}, errors.New("Mystery Box tier must be 0 or 5")
+	}
+	return a.getRecordedPulls(userID, mysteryBoxPoolType, false, itemID, boxTier, query, page, dateFilter)
+}
+
+func (a *App) getRecordedPulls(userID, poolType int64, dollsOnly bool, itemID int64, boxTier int, query string, page int, dateFilter builder.Cond) (RecordedPullPage, error) {
 	_, metadata, err := a.loadPullMetadata(userID)
 	if err != nil {
 		return RecordedPullPage{}, err
@@ -50,7 +75,7 @@ func (a *App) GetRecordedPulls(userID, poolType int64, query string, page int) (
 	}
 	defer tx.Rollback()
 
-	filter, err := recordedPullFilter(tx, userID, poolType, normalizePullQuery(query), metadata)
+	filter, err := recordedPullFilter(tx, userID, poolType, dollsOnly, itemID, boxTier, normalizePullQuery(query), metadata, dateFilter)
 	if err != nil {
 		return RecordedPullPage{}, err
 	}
@@ -72,22 +97,32 @@ func (a *App) GetRecordedPulls(userID, poolType int64, query string, page int) (
 	for _, record := range records {
 		banner := metadata.pools[record.PoolId]
 		names := itemSearchNames(record.ItemId, metadata.items, metadata.languages)
-		result.Records = append(result.Records, RecordedPull{
+		row := RecordedPull{
 			ID:         strconv.FormatUint(record.Id, 10),
 			ItemID:     record.ItemId,
 			Name:       pullRewardName(record.ItemId, names),
-			Rank:       resolvePullRank(record.ItemId, metadata.items[record.ItemId], metadata.ranks, banner.UpItem),
 			BannerID:   record.PoolId,
-			BannerName: localizedPullName(banner.NameID, metadata.languages),
+			BannerName: metadata.bannerName(banner),
 			Timestamp:  record.Timestamp,
-		})
+		}
+		item := metadata.items[record.ItemId]
+		if poolType == mysteryBoxPoolType {
+			row.Rank = itemGrade(item)
+			row.DropTier = banner.BoxTiers[record.ItemId]
+		} else {
+			row.Rank = resolvePullRank(record.ItemId, item, metadata.ranks, banner.UpItem)
+		}
+		result.Records = append(result.Records, row)
 	}
 	return result, nil
 }
 
-func recordedPullFilter(tx *xorm.Session, userID, poolType int64, query string, metadata pullMetadata) (builder.Cond, error) {
+func recordedPullFilter(tx *xorm.Session, userID, poolType int64, dollsOnly bool, itemID int64, boxTier int, query string, metadata pullMetadata, dateFilter builder.Cond) (builder.Cond, error) {
 	apiType := service.APIPoolType(poolType)
 	var filter builder.Cond = builder.Eq{"user_id": userID, "pool_type": apiType}
+	if dateFilter != nil {
+		filter = filter.And(dateFilter)
+	}
 	if apiType == 6 || apiType == 7 {
 		var banners []model.Record
 		if err := tx.Where(filter).Distinct("pool_id").Find(&banners); err != nil {
@@ -101,7 +136,25 @@ func recordedPullFilter(tx *xorm.Session, userID, poolType int64, query string, 
 		}
 		filter = filter.And(pullIDsFilter("pool_id", ids))
 	}
-	if query == "" {
+	if boxTier != 0 {
+		var pairs [][2]int64
+		for bannerID, banner := range metadata.pools {
+			if banner.PoolType != mysteryBoxPoolType {
+				continue
+			}
+			for rewardID, tier := range banner.BoxTiers {
+				if tier == boxTier {
+					pairs = append(pairs, [2]int64{bannerID, rewardID})
+				}
+			}
+		}
+		encoded, _ := json.Marshal(pairs)
+		filter = filter.And(builder.Expr(`(pool_id, item_id) IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?))`, string(encoded)))
+	}
+	if itemID > 0 {
+		filter = filter.And(builder.Eq{"item_id": itemID})
+	}
+	if query == "" && !dollsOnly {
 		return filter, nil
 	}
 
@@ -111,6 +164,13 @@ func recordedPullFilter(tx *xorm.Session, userID, poolType int64, query string, 
 	}
 	ids := make([]int64, 0, len(items))
 	for _, item := range items {
+		if dollsOnly && metadata.items[item.ItemId].GetType() != 10 {
+			continue
+		}
+		if query == "" {
+			ids = append(ids, item.ItemId)
+			continue
+		}
 		names := itemSearchNames(item.ItemId, metadata.items, metadata.languages)
 		if len(names) == 0 {
 			names = append(names, pullRewardName(item.ItemId, names))

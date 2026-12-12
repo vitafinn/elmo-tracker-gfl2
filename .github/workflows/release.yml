@@ -45,7 +45,7 @@ jobs:
           RELEASE_VERSION: ${{ inputs.version }}
           RELEASE_REPOSITORY: ${{ github.repository }}
         run: wails build -s -ldflags "-X ElmoBeacon/handler.Version=$env:RELEASE_VERSION -X ElmoBeacon/handler.ReleaseRepository=$env:RELEASE_REPOSITORY" -o ElmoTracker.exe
-      - name: Package binary and matching source
+      - name: Package Windows ZIP
         env:
           RELEASE_VERSION: ${{ inputs.version }}
         run: ./scripts/package-release.ps1 -Version $env:RELEASE_VERSION
@@ -53,8 +53,8 @@ jobs:
         with:
           name: release
           path: |
-            build/release/**/*.zip
-            build/release/**/SHA256SUMS.txt
+            build/release/${{ inputs.version }}/ElmoTracker-${{ inputs.version }}-windows-x64.zip
+            build/release/${{ inputs.version }}/SHA256SUMS.txt
       - name: Create draft release
         uses: softprops/action-gh-release@v2
         with:
@@ -65,5 +65,5 @@ jobs:
           prerelease: false
           body_path: docs/RELEASE_NOTES.md
           files: |
-            build/release/**/*.zip
-            build/release/**/SHA256SUMS.txt
+            build/release/${{ inputs.version }}/ElmoTracker-${{ inputs.version }}-windows-x64.zip
+            build/release/${{ inputs.version }}/SHA256SUMS.txt

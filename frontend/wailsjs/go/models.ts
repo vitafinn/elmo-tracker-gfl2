@@ -20,6 +20,22 @@ export namespace handler {
 	        this.BannerName = source["BannerName"];
 	    }
 	}
+	export class PityOverview {
+	    cap: number;
+	    uncertainty: string;
+	    featured: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PityOverview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.cap = source["cap"];
+	        this.uncertainty = source["uncertainty"];
+	        this.featured = source["featured"];
+	    }
+	}
 	export class BannerPeriod {
 	    id: number;
 	    name: string;
@@ -34,6 +50,7 @@ export namespace handler {
 	    rank5Spent: number;
 	    tailCount: number;
 	    pityEstimated: boolean;
+	    pity: PityOverview;
 	    targetAttempts: number;
 	    targetWins: number;
 	    unknownOutcomes: number;
@@ -58,11 +75,30 @@ export namespace handler {
 	        this.rank5Spent = source["rank5Spent"];
 	        this.tailCount = source["tailCount"];
 	        this.pityEstimated = source["pityEstimated"];
+	        this.pity = this.convertValues(source["pity"], PityOverview);
 	        this.targetAttempts = source["targetAttempts"];
 	        this.targetWins = source["targetWins"];
 	        this.unknownOutcomes = source["unknownOutcomes"];
 	        this.unknownRankCount = source["unknownRankCount"];
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class DisplayRecord {
 	    ID: string;
@@ -168,11 +204,11 @@ export namespace handler {
 	    LocalID: string;
 	    UID: string;
 	    Server: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new ImportAccount(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.LocalID = source["LocalID"];
@@ -185,21 +221,262 @@ export namespace handler {
 	    Selected?: ImportAccount;
 	    Connected?: ImportAccount;
 	    IdentitySource: string;
+	    ConnectionSource: string;
 	    Status: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new ImportPreview(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.Ticket = source["Ticket"];
 	        this.Selected = this.convertValues(source["Selected"], ImportAccount);
 	        this.Connected = this.convertValues(source["Connected"], ImportAccount);
 	        this.IdentitySource = source["IdentitySource"];
+	        this.ConnectionSource = source["ConnectionSource"];
 	        this.Status = source["Status"];
 	    }
-
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class MysteryBoxDollCopy {
+	    id: string;
+	    timestamp: number;
+	    gap?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new MysteryBoxDollCopy(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.timestamp = source["timestamp"];
+	        this.gap = source["gap"];
+	    }
+	}
+	export class MysteryBoxDoll {
+	    itemId: number;
+	    name: string;
+	    count: number;
+	    lastPulled: number;
+	    copies: MysteryBoxDollCopy[];
+	    pullsSinceLast?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new MysteryBoxDoll(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.itemId = source["itemId"];
+	        this.name = source["name"];
+	        this.count = source["count"];
+	        this.lastPulled = source["lastPulled"];
+	        this.copies = this.convertValues(source["copies"], MysteryBoxDollCopy);
+	        this.pullsSinceLast = source["pullsSinceLast"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class MysteryBoxFiveStarDoll {
+	    itemId: number;
+	    name: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MysteryBoxFiveStarDoll(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.itemId = source["itemId"];
+	        this.name = source["name"];
+	    }
+	}
+	export class MysteryBoxGaps {
+	    count: number;
+	    shortest: number;
+	    median: number;
+	    longest: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new MysteryBoxGaps(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.count = source["count"];
+	        this.shortest = source["shortest"];
+	        this.median = source["median"];
+	        this.longest = source["longest"];
+	    }
+	}
+	export class MysteryBoxMonth {
+	    month: string;
+	    pulls: number;
+	    fiveStars: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new MysteryBoxMonth(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.month = source["month"];
+	        this.pulls = source["pulls"];
+	        this.fiveStars = source["fiveStars"];
+	    }
+	}
+	export class MysteryBoxRarity {
+	    rank: number;
+	    count: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new MysteryBoxRarity(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.rank = source["rank"];
+	        this.count = source["count"];
+	    }
+	}
+	export class MysteryBoxReward {
+	    itemId: number;
+	    name: string;
+	    rank: number;
+	    count: number;
+	    resource: boolean;
+	    estimatedEarned?: number;
+	    payoutPerDrop?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new MysteryBoxReward(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.itemId = source["itemId"];
+	        this.name = source["name"];
+	        this.rank = source["rank"];
+	        this.count = source["count"];
+	        this.resource = source["resource"];
+	        this.estimatedEarned = source["estimatedEarned"];
+	        this.payoutPerDrop = source["payoutPerDrop"];
+	    }
+	}
+	export class MysteryBoxRewardRange {
+	    totalCount: number;
+	    latestPull: number;
+	    rewards: MysteryBoxReward[];
+	
+	    static createFrom(source: any = {}) {
+	        return new MysteryBoxRewardRange(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.totalCount = source["totalCount"];
+	        this.latestPull = source["latestPull"];
+	        this.rewards = this.convertValues(source["rewards"], MysteryBoxReward);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class MysteryBoxSample {
+	    pulls: number;
+	    fiveStars: number;
+	    unknown: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new MysteryBoxSample(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.pulls = source["pulls"];
+	        this.fiveStars = source["fiveStars"];
+	        this.unknown = source["unknown"];
+	    }
+	}
+	export class MysteryBoxStats {
+	    dolls: MysteryBoxDoll[];
+	    rewards: MysteryBoxReward[];
+	    rarities: MysteryBoxRarity[];
+	    months: MysteryBoxMonth[];
+	    gaps?: MysteryBoxGaps;
+	    recent100: MysteryBoxSample;
+	    recent500: MysteryBoxSample;
+	    undatedCount: number;
+	    fiveStarDoll?: MysteryBoxFiveStarDoll;
+	
+	    static createFrom(source: any = {}) {
+	        return new MysteryBoxStats(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.dolls = this.convertValues(source["dolls"], MysteryBoxDoll);
+	        this.rewards = this.convertValues(source["rewards"], MysteryBoxReward);
+	        this.rarities = this.convertValues(source["rarities"], MysteryBoxRarity);
+	        this.months = this.convertValues(source["months"], MysteryBoxMonth);
+	        this.gaps = this.convertValues(source["gaps"], MysteryBoxGaps);
+	        this.recent100 = this.convertValues(source["recent100"], MysteryBoxSample);
+	        this.recent500 = this.convertValues(source["recent500"], MysteryBoxSample);
+	        this.undatedCount = source["undatedCount"];
+	        this.fiveStarDoll = this.convertValues(source["fiveStarDoll"], MysteryBoxFiveStarDoll);
+	    }
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -245,6 +522,7 @@ export namespace handler {
 	export class OutfitSeason {
 	    id: number;
 	    name: string;
+	    themeName?: string;
 	    startTime: number;
 	    endTime: number;
 	    status: string;
@@ -254,6 +532,7 @@ export namespace handler {
 	    normalCount: number;
 	    unknownCount: number;
 	    mainOutfit: string;
+	    dollName?: string;
 	    mainOutfitAt: number;
 	    records: OutfitRecord[];
 	
@@ -265,6 +544,7 @@ export namespace handler {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
 	        this.name = source["name"];
+	        this.themeName = source["themeName"];
 	        this.startTime = source["startTime"];
 	        this.endTime = source["endTime"];
 	        this.status = source["status"];
@@ -274,6 +554,7 @@ export namespace handler {
 	        this.normalCount = source["normalCount"];
 	        this.unknownCount = source["unknownCount"];
 	        this.mainOutfit = source["mainOutfit"];
+	        this.dollName = source["dollName"];
 	        this.mainOutfitAt = source["mainOutfitAt"];
 	        this.records = this.convertValues(source["records"], OutfitRecord);
 	    }
@@ -330,8 +611,12 @@ export namespace handler {
 	}
 	
 	
+	
 	export class PoolInfo {
 	    bannerPeriods: BannerPeriod[];
+	    activeBanners: BannerPeriod[];
+	    latestPull: number;
+	    pity: PityOverview;
 	    rank5Spent: number;
 	    expiredPity: number;
 	    pendingPity: number;
@@ -346,13 +631,16 @@ export namespace handler {
 	    rank5Count: number;
 	    rank4Count: number;
 	    rank3Count: number;
+	    rank2Count: number;
 	    rank5Rate: number;
 	    rank4Rate: number;
 	    rank3Rate: number;
+	    rank2Rate: number;
 	    rank5Avg: number;
 	    rank5UpAvg: number;
 	    missingCount: number;
 	    missingRate: number;
+	    mysteryBox?: MysteryBoxStats;
 	
 	    static createFrom(source: any = {}) {
 	        return new PoolInfo(source);
@@ -361,6 +649,9 @@ export namespace handler {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.bannerPeriods = this.convertValues(source["bannerPeriods"], BannerPeriod);
+	        this.activeBanners = this.convertValues(source["activeBanners"], BannerPeriod);
+	        this.latestPull = source["latestPull"];
+	        this.pity = this.convertValues(source["pity"], PityOverview);
 	        this.rank5Spent = source["rank5Spent"];
 	        this.expiredPity = source["expiredPity"];
 	        this.pendingPity = source["pendingPity"];
@@ -375,13 +666,16 @@ export namespace handler {
 	        this.rank5Count = source["rank5Count"];
 	        this.rank4Count = source["rank4Count"];
 	        this.rank3Count = source["rank3Count"];
+	        this.rank2Count = source["rank2Count"];
 	        this.rank5Rate = source["rank5Rate"];
 	        this.rank4Rate = source["rank4Rate"];
 	        this.rank3Rate = source["rank3Rate"];
+	        this.rank2Rate = source["rank2Rate"];
 	        this.rank5Avg = source["rank5Avg"];
 	        this.rank5UpAvg = source["rank5UpAvg"];
 	        this.missingCount = source["missingCount"];
 	        this.missingRate = source["missingRate"];
+	        this.mysteryBox = this.convertValues(source["mysteryBox"], MysteryBoxStats);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -402,41 +696,41 @@ export namespace handler {
 		    return a;
 		}
 	}
-
 	export class PoolNavigationItem {
 	    poolType: number;
 	    unused: boolean;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new PoolNavigationItem(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.poolType = source["poolType"];
 	        this.unused = source["unused"];
 	    }
 	}
-
 	export class RecordedPull {
 	    id: string;
 	    itemId: number;
 	    name: string;
 	    rank: number;
+	    dropTier?: number;
 	    bannerId: number;
 	    bannerName: string;
 	    timestamp: number;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new RecordedPull(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
 	        this.itemId = source["itemId"];
 	        this.name = source["name"];
 	        this.rank = source["rank"];
+	        this.dropTier = source["dropTier"];
 	        this.bannerId = source["bannerId"];
 	        this.bannerName = source["bannerName"];
 	        this.timestamp = source["timestamp"];
@@ -447,11 +741,11 @@ export namespace handler {
 	    total: number;
 	    page: number;
 	    pageSize: number;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new RecordedPullPage(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.records = this.convertValues(source["records"], RecordedPull);
@@ -459,7 +753,7 @@ export namespace handler {
 	        this.page = source["page"];
 	        this.pageSize = source["pageSize"];
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -541,6 +835,20 @@ export namespace service {
 		    }
 		    return a;
 		}
+	}
+	export class HistoryCheck {
+	    checkedAt: number;
+	    addedCount: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new HistoryCheck(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.checkedAt = source["checkedAt"];
+	        this.addedCount = source["addedCount"];
+	    }
 	}
 	export class SyncDiff {
 	    PoolType: number;

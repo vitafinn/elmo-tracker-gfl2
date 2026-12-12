@@ -59,16 +59,15 @@ func CapturedImportAccount() (*GameUserInfo, error) {
 
 func getUserInfoOS(captureOnly bool) (*GameUserInfo, error) {
 	sessionMutex.Lock()
-	memConfig := ActiveSession
-	sessionMutex.Unlock()
+	defer sessionMutex.Unlock()
 
+	memConfig := ActiveSession
 	if captureOnly && (!memConfig.newAccount || memConfig.completedAt.IsZero() || time.Since(memConfig.completedAt) >= 5*time.Minute) {
 		return nil, errors.New("no fresh new-account capture")
 	}
-
 	var authConfig *UserProvidedConfig
-
-	if memConfig.FullGachaRecordUrl != "" && memConfig.AccessToken != "" && memConfig.UidString != "" {
+	var connectionSource string
+	if activeConnectionComplete() {
 		authConfig = &UserProvidedConfig{
 			IdentitySource:     memConfig.IdentitySource,
 			FullGachaRecordUrl: memConfig.FullGachaRecordUrl,
@@ -78,19 +77,15 @@ func getUserInfoOS(captureOnly bool) (*GameUserInfo, error) {
 	} else if captureOnly {
 		return nil, errors.New("no complete captured connection")
 	} else {
-		// --- 2. ORIGINAL JSON FALLBACK ---
-		exePath, errExe := os.Executable()
-		configFilePath := CONFIG_FILE_NAME
-		if errExe != nil {
-
-		} else {
-			configFilePath = filepath.Join(filepath.Dir(exePath), CONFIG_FILE_NAME)
+		configPath, err := savedConnectionPath()
+		if err != nil {
+			return nil, errors.New("saved connection location unavailable")
 		}
-
-		var errConfig error
-		authConfig, errConfig = loadUserConfig(configFilePath)
-		if errConfig != nil {
-			// Silently fail to trigger the final Player.log fallback
+		authConfig, _ = loadUserConfig(configPath)
+		if authConfig != nil {
+			connectionSource = "sidecar"
+		} else if !logConnectionAllowed(configPath) {
+			return nil, errors.New("saved connection was forgotten")
 		}
 	}
 
@@ -144,16 +139,21 @@ func getUserInfoOS(captureOnly bool) (*GameUserInfo, error) {
 		}
 
 		userInfo := &GameUserInfo{
-			IdentitySource:  authConfig.IdentitySource,
-			Uid:             uid,
-			GameServer:      server,
-			GameDataDir:     gameDataDir,
-			GameAccessToken: authConfig.AccessToken,
-			GachaRecordUrl:  authConfig.FullGachaRecordUrl,
+			IdentitySource:   authConfig.IdentitySource,
+			ConnectionSource: connectionSource,
+			Uid:              uid,
+			GameServer:       server,
+			GameDataDir:      gameDataDir,
+			GameAccessToken:  authConfig.AccessToken,
+			GachaRecordUrl:   authConfig.FullGachaRecordUrl,
 		}
 		return userInfo, nil
 	}
 
+	return gameLogConnection()
+}
+
+func gameLogConnection() (*GameUserInfo, error) {
 	userHome, homeErr := os.UserHomeDir()
 	if homeErr != nil {
 		return nil, errors.New("Failed to get user home dir")

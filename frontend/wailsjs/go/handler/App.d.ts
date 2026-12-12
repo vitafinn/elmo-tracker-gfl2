@@ -9,13 +9,23 @@ export function ConfirmImport(arg1:string,arg2:string):Promise<service.SyncResul
 
 export function FocusCertificatePrompt():Promise<boolean>;
 
+export function ForgetSavedConnection():Promise<void>;
+
 export function GetCaptureSecurityStatus():Promise<service.CaptureSecurityStatus>;
 
 export function GetDollWeaponHistory(arg1:number,arg2:number):Promise<handler.DollWeaponHistory>;
 
+export function GetHistoryCheck(arg1:number):Promise<service.HistoryCheck>;
+
 export function GetItemHistory(arg1:number,arg2:number):Promise<Array<handler.DisplayRecord>>;
 
 export function GetLatestVersion():Promise<string>;
+
+export function GetMysteryBoxPulls(arg1:number,arg2:boolean,arg3:number,arg4:number,arg5:string,arg6:number):Promise<handler.RecordedPullPage>;
+
+export function GetMysteryBoxPullsInRange(arg1:number,arg2:number,arg3:number,arg4:number,arg5:number,arg6:string,arg7:number):Promise<handler.RecordedPullPage>;
+
+export function GetMysteryBoxRewardRange(arg1:number,arg2:number,arg3:number):Promise<handler.MysteryBoxRewardRange>;
 
 export function GetOutfitInfo(arg1:number,arg2:number):Promise<handler.OutfitInfo>;
 
@@ -32,6 +42,8 @@ export function GetSetting(arg1:string):Promise<string>;
 export function GetUserList():Promise<Array<model.User>>;
 
 export function GetVersion():Promise<string>;
+
+export function HasSavedConnection():Promise<boolean>;
 
 export function InstallCaptureCertificate(arg1:string):Promise<void>;
 

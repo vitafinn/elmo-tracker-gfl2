@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"sync"
 
 	"ElmoBeacon/service"
@@ -39,6 +40,36 @@ func (a *App) startImportCapture(uidMode string, newAccount bool) error {
 	}
 	a.pendingImport = nil
 	return service.StartCapture(a.ctx, uidMode, newAccount)
+}
+
+func (a *App) HasSavedConnection() (bool, error) {
+	a.importMu.Lock()
+	defer a.importMu.Unlock()
+	hasConnection, err := service.HasSavedConnection()
+	if err != nil {
+		return false, errSavedConnectionUnavailable
+	}
+	return hasConnection, nil
+}
+
+func (a *App) ForgetSavedConnection() error {
+	return a.forgetSavedConnection(service.ForgetSavedConnection)
+}
+
+func (a *App) forgetSavedConnection(forget func() error) error {
+	a.importMu.Lock()
+	defer a.importMu.Unlock()
+	if a.importBusy {
+		return errSavedConnectionBusy
+	}
+	// Any forget attempt invalidates the credential snapshot held by a review.
+	a.pendingImport = nil
+	if err := forget(); errors.Is(err, service.ErrSavedConnectionBusy) {
+		return errSavedConnectionBusy
+	} else if err != nil {
+		return errSavedConnectionUnavailable
+	}
+	return nil
 }
 
 func (a *App) StopCaptureOS() error {
