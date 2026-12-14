@@ -58,7 +58,7 @@ For later imports, select **Update pull history** again. After a successful impo
 
 - **Review a 5★ after importing.** On Standard, choose the doll or weapon you were aiming for. Elmo uses the surrounding pulls to work out whether you won the 50/50, missed or used a guarantee. If the result is uncertain and you know you won by chance, choose **Save as a 50/50 win** for that pull. On Custom and Reunion, choose the result you remember. If you’re unsure, leave it unknown. Your review only affects Elmo’s history and statistics. It leaves your pity and the game unchanged.
 - **Choose how to browse.** Next to **Filters**, choose **Cards** for pull details, **List** to compare results in columns, or **Grid** to scan rewards and pull counts. New installations start in Cards. Changing layout keeps your filters and page.
-- **Adjust the spacing.** Try **Comfortable** and **Compact** in **Settings → Appearance**. The public Windows download shows reward names or item IDs. Portrait controls appear in builds that include optional local images.
+- **Browse by portrait.** Doll portraits and weapon icons are built in and work offline. In **Grid**, use the size button to resize pictures or hide names. Rewards without a picture still show a name or item ID. Try **Comfortable** or **Compact** spacing in **Settings → Appearance**.
 - **Compare your 5★ pulls.** A longer timing bar means it took more pulls to reach that 5★. Expand **5★ pull distribution** to see how often you got a 5★ in each ten-pull range across the category’s saved history. The chart skips unreliable counts.
 - **Open a pull.** Select a reward to see the copy you opened, its date and the pulls it took. When a loss is linked, you can see how it contributes to the total. **Review** lets you correct an eligible result. Use **Jump to history** and **Back to overview** to move around without losing your place.
 - **Review an import.** Check the new 5★ names and 4★ counts, then use **View new pulls** to browse that import. Closing the result clears the temporary list.
@@ -74,6 +74,6 @@ For later imports, select **Update pull history** again. After a successful impo
 
 Elmo Tracker is an independently maintained fork of [ElmoBeacon](https://github.com/MatchaCabin/ElmoBeacon), focused on reliable imports, readable statistics, and game compatibility. The interface supports English, Japanese, Korean, Simplified Chinese and Traditional Chinese.
 
-Original code and copyright notices are retained under [GPL v3](LICENSE). Release downloads include corresponding source. Chart by 一棵平衡树. English translation by DiggusDBickus. Game names and artwork belong to their respective owners and are excluded from the code license.
+Original code and copyright notices are retained under [GPL v3](LICENSE). Release downloads include corresponding source. Chart by 一棵平衡树. English translation by DiggusDBickus. Doll portraits and weapon icons are adapted from the MccWiki [doll gallery](https://gf2.mcc.wiki/doll) and [weapon gallery](https://gf2.mcc.wiki/weapon). Game names and artwork belong to their respective owners and are excluded from the code license.
 
 [Build instructions](docs/GUIDE.md#develop-and-build) · [Security](SECURITY.md)

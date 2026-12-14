@@ -63,7 +63,7 @@ Use the switch next to **Filters** to change layout without losing your search, 
 - **List** aligns results in columns. Select **Compact** in **Settings → Appearance** to put the count and bar side by side. A shared pull cap appears in the column heading where it applies.
 - **Grid** shows one tile per reward. On the 5★ timeline, the count shows how many pulls it took to reach that 5★. An approximately equal sign (≈) marks an estimate. The result below tells you whether you got your target. **Detailed** adds the date, exact time and item ID.
 
-The Windows download displays names or item IDs. If you built the app with local images, select the size button beside **Grid** (for example, **96 px**). Drag the slider from 40 to 160 pixels or choose whether to show names. Changes appear immediately and save automatically. Click outside or press Escape to close the panel. The default is 96 pixels with names visible. If a picture is missing, the name or item ID stays visible.
+Doll portraits and weapon icons are built in. Select the size button beside **Grid** (for example, **96 px**). Drag the slider from 40 to 160 pixels or choose whether to show names. Changes appear immediately and save automatically. Click outside or press Escape to close the panel. The default is 96 pixels with names visible. If a picture is missing, the name or item ID stays visible.
 
 When images are available in **Detailed** Grid, the count stays on the picture. The name and Copy control sit together, with the date, exact time and item ID below. When names are hidden, Copy stays beside the ID. An unfamiliar reward still shows a name or ID.
 
@@ -71,7 +71,7 @@ Open **Settings → Appearance** to try List, Cards or Grid on sample pulls. The
 
 Your selected target can appear beneath the reward name. Open **Available targets** to see the choices for that banner.
 
-When a build includes artwork, Elmo loads it from the app by item ID. Names can change with the language without changing the picture. An unfamiliar reward or missing image still appears by name or ID. Opening your history sends no requests to an image website. Backups and CSV exports contain no pictures.
+Elmo loads each picture from the app by item ID. Names can change with the language without changing the picture. An unfamiliar reward or missing image still appears by name or ID. Opening your history sends no requests to an image website. Backups and CSV exports contain no pictures.
 
 ### 5★ pull distribution
 
@@ -160,7 +160,7 @@ wails dev
 wails build -o ElmoTracker.exe
 ```
 
-The executable is written to `build/bin/`. A clean checkout builds with text labels alone. To include local images you have permission to use, put square portraits in `frontend/src/assets/rewards/doll/` and wide 2:1 icons in `frontend/src/assets/rewards/weapon/` before building. Name each WebP after the game’s numeric item ID, for example `1021.webp`. A duplicate ID across the folders produces no picture. For responsive artwork, keep a 96 px wide doll thumbnail or a 128 px wide equipment thumbnail and add the larger file beside it. Use its actual width in the filename, such as `1021.320w.webp`. The supported extra widths are 256, 320 and 384 px. The build embeds these files even though Git ignores the folders. Build from a clean checkout for distribution unless you have permission to include the artwork.
+The executable is written to `build/bin/`. The Windows release includes the reward images in the source tree. To add images you have permission to use, put square portraits in `frontend/src/assets/rewards/doll/` and wide 2:1 icons in `frontend/src/assets/rewards/weapon/` before building. Name each WebP after the game’s numeric item ID, for example `1021.webp`. A duplicate ID across the folders produces no picture. For responsive artwork, keep a 96 px wide doll thumbnail or a 128 px wide equipment thumbnail and add the larger file beside it. Use its actual width in the filename, such as `1021.320w.webp`. The supported extra widths are 256, 320 and 384 px. The build embeds all matching files in those folders. Check that you have permission to distribute any images you add.
 
 Run `node scripts/release-preflight.mjs` before publishing source. See the [release maintenance guide](https://github.com/vitafinn/elmo-tracker-gfl2/blob/main/docs/LAUNCH.md) for release packaging, repository discovery, and the remaining live checks.
 

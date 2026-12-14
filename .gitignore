@@ -41,5 +41,10 @@ save_gacha_info - Copy.py
 build/privacy-preview/
 build/publish/
 
-# Optional local game artwork. Public builds work without these images.
-/frontend/src/assets/rewards/
+# Only include reward images from the two supported folders.
+/frontend/src/assets/rewards/*
+!/frontend/src/assets/rewards/doll/
+!/frontend/src/assets/rewards/weapon/
+/frontend/src/assets/rewards/*/*
+!/frontend/src/assets/rewards/doll/*.webp
+!/frontend/src/assets/rewards/weapon/*.webp
