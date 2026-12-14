@@ -3,6 +3,7 @@ import {computed, ref, watch} from 'vue'
 import {useI18n} from 'vue-i18n'
 import type {handler} from '../../wailsjs/go/models'
 import {GetMysteryBoxRewardRange} from '../../wailsjs/go/handler/App'
+import {canOpenPull, openPullRow} from '../utils/itemHistory'
 import {mysteryBoxRange, mysteryBoxRangeLabel, type MysteryBoxPeriod, type MysteryBoxRange} from '../utils/mysteryBoxRange'
 
 type Reward = handler.MysteryBoxReward
@@ -239,20 +240,21 @@ const samples = computed(() => [
                 <th scope="col">{{ t('mysteryBox.share') }}</th>
               </tr></thead>
               <tbody>
-                <tr v-for="reward in visibleRewards" :key="reward.itemId">
+                <tr v-for="reward in visibleRewards" :key="reward.itemId" :data-reward-id="reward.itemId"
+                  :class="{'reward-row': reward.itemId > 0}" @click="reward.itemId > 0 && openPullRow($event)">
                   <th scope="row" class="reward-name">
                     {{ rewardName(reward) }} <small>{{ t('recordedPulls.itemId', {id: reward.itemId}) }}</small>
                   </th>
                   <td>{{ rarity(reward.rank) }}</td>
                   <td>
-                    <button v-if="reward.itemId > 0" type="button" class="text-link reward-count"
+                    <button v-if="reward.itemId > 0" type="button" class="text-link reward-count" data-pull-trigger
                       :aria-label="t('mysteryBox.viewRewardPulls', {name: rewardName(reward), count: number.format(reward.count), id: reward.itemId})"
-                      @click="emit('select', reward, rewardRange)">{{ number.format(reward.count) }}</button>
+                      @click.stop="canOpenPull($event) && emit('select', reward, rewardRange)">{{ number.format(reward.count) }}</button>
                     <span v-else>{{ number.format(reward.count) }}</span>
                   </td>
                   <td v-if="showResources">
                     <details v-if="reward.payoutPerDrop != null && reward.estimatedEarned != null" class="payout-details"
-                      :open="openPayouts.has(reward.itemId)" @toggle="togglePayout(reward.itemId, $event)">
+                      :open="openPayouts.has(reward.itemId)" @toggle="togglePayout(reward.itemId, $event)" @click.stop>
                       <summary>{{ resourceAmount(reward, reward.estimatedEarned) }}</summary>
                       <small>{{ t('mysteryBox.payoutPerDrop') }} · {{ number.format(reward.payoutPerDrop) }}</small>
                     </details>
@@ -272,7 +274,7 @@ const samples = computed(() => [
 
 <style scoped>
 .mystery-stats { min-width:0 }
-.stats-content { display:grid; gap:18px; margin-block-start:12px; min-width:0 }
+.stats-content { display:grid; grid-template-columns:minmax(0,1fr); gap:18px; margin-block-start:12px; min-width:0 }
 .details-summary { cursor:pointer }
 .details-summary strong { margin-inline-end:12px }
 .details-summary span { color:var(--ui-muted) }
@@ -290,17 +292,19 @@ const samples = computed(() => [
 .rarity-strip dt, .rarity-strip span { color:var(--ui-muted) }
 .rarity-strip dd { margin:0; overflow-wrap:anywhere }
 .rarity-strip strong { color:var(--ui-text) }
-.reward-table { margin-top:8px; max-height:16rem; overflow:auto; border:1px solid var(--ui-border); border-radius:8px; background:var(--ui-surface) }
+.reward-table { margin-top:8px; overflow-x:auto; border:1px solid var(--ui-border); border-radius:8px; background:var(--ui-surface) }
 .reward-table:focus-visible { outline:2px solid var(--ui-focus); outline-offset:2px }
 .reward-table table { min-width:23rem; width:100%; border-collapse:separate; border-spacing:0; text-align:start; color:var(--ui-text) }
-.reward-table thead { position:sticky; top:0; z-index:2; background:var(--ui-raised) }
+.reward-table thead { background:var(--ui-raised) }
 .reward-table th, .reward-table td { padding:5px 8px; text-align:start; border-bottom:1px solid var(--ui-border) }
 .reward-table thead button { min-height:32px; text-align:start }
 .reward-table button:focus-visible { outline-offset:-2px }
-.reward-table tbody tr { position:relative; scroll-margin-block-start:3rem }
 .reward-name small, .payout-details small { display:block; color:var(--ui-muted); font-weight:normal }
 .reward-count { min-height:30px; text-align:start }
-.reward-table tr:has(.reward-count:hover) { background:var(--ui-raised) }
+.reward-row { cursor:pointer }
+.reward-row:is(:hover,:focus-within) { background:var(--ui-selected) }
+.reward-row .payout-details { cursor:auto }
+.reward-count:focus-visible { outline:2px solid var(--ui-focus) }
 .reward-actions { display:flex; flex-wrap:wrap; gap:6px; margin-block:8px }
 .reward-period { gap:8px 12px }
 .reward-period label { display:grid; gap:4px; color:var(--ui-muted) }

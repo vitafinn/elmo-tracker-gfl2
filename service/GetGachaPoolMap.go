@@ -17,6 +17,7 @@ type GachaPoolInfo struct {
 	EndTime   int64
 	UpItem    map[int64]struct{}
 	BoxTiers  map[int64]int
+	TargetIDs []int64 // GachaData field 36, in client display order
 }
 
 func rankItems(data string) map[int64]int {
@@ -45,7 +46,12 @@ func parseRankItems(data string, minRank int, minID int64) map[int64]int {
 // Read only fields needed for statistics. In newer clients field 35 became a
 // string, whereas the legacy generated message treats it as packed item IDs.
 func gachaFields(data []byte) (map[protowire.Number]int64, map[protowire.Number]string, error) {
+	return readGachaFields(data, nil)
+}
+
+func readGachaFields(data []byte, targetIDs *[]int64) (map[protowire.Number]int64, map[protowire.Number]string, error) {
 	numbers := make(map[protowire.Number]int64)
+	validTargets := true
 	texts := make(map[protowire.Number]string)
 	for len(data) > 0 {
 		number, kind, n := protowire.ConsumeTag(data)
@@ -56,6 +62,20 @@ func gachaFields(data []byte) (map[protowire.Number]int64, map[protowire.Number]
 		size := protowire.ConsumeFieldValue(number, kind, data)
 		if size < 0 {
 			return nil, nil, protowire.ParseError(size)
+		}
+		if number == 36 && targetIDs != nil && validTargets {
+			switch kind {
+			case protowire.VarintType:
+				validTargets = appendTargetIDs(targetIDs, data[:size])
+			case protowire.BytesType:
+				packed, _ := protowire.ConsumeBytes(data)
+				validTargets = appendTargetIDs(targetIDs, packed)
+			default:
+				validTargets = false
+			}
+			if !validTargets {
+				*targetIDs = nil
+			}
 		}
 		switch kind {
 		case protowire.VarintType:
@@ -68,6 +88,18 @@ func gachaFields(data []byte) (map[protowire.Number]int64, map[protowire.Number]
 		data = data[size:]
 	}
 	return numbers, texts, nil
+}
+
+func appendTargetIDs(ids *[]int64, data []byte) bool {
+	for len(data) > 0 {
+		value, n := protowire.ConsumeVarint(data)
+		if n < 0 || int64(value) <= 0 {
+			return false
+		}
+		*ids = append(*ids, int64(value))
+		data = data[n:]
+	}
+	return true
 }
 
 // Optional names may be absent or use another representation in older tables.
@@ -94,7 +126,8 @@ func parseGachaPools(data []byte) (map[int64]GachaPoolInfo, map[int64]int, error
 		}
 		if field == 1 && kind == protowire.BytesType {
 			row, _ := protowire.ConsumeBytes(data)
-			numbers, texts, err := gachaFields(row)
+			var targetIDs []int64
+			numbers, texts, err := readGachaFields(row, &targetIDs)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -104,7 +137,7 @@ func parseGachaPools(data []byte) (map[int64]GachaPoolInfo, map[int64]int, error
 			}
 			info := GachaPoolInfo{
 				PoolType: typ, Priority: numbers[2], TabNameID: optionalLangStringID(texts[31]),
-				StartTime: numbers[7], EndTime: numbers[8], UpItem: make(map[int64]struct{}),
+				StartTime: numbers[7], EndTime: numbers[8], UpItem: make(map[int64]struct{}), TargetIDs: targetIDs,
 			}
 			if name := texts[9]; name != "" {
 				nameFields, _, err := gachaFields([]byte(name))
@@ -116,7 +149,8 @@ func parseGachaPools(data []byte) (map[int64]GachaPoolInfo, map[int64]int, error
 			// Current layout: all items 22/23, featured dolls 27, weapons 29.
 			// Legacy layout: all items 21/22, featured dolls 29, weapons 28.
 			allFields, upFields := []protowire.Number{22, 23}, []protowire.Number{27, 29}
-			if len(rankItems(texts[21])) > 0 || len(rankItems(texts[28])) > 0 {
+			legacyLayout := len(rankItems(texts[21])) > 0 || len(rankItems(texts[28])) > 0
+			if legacyLayout {
 				allFields, upFields = []protowire.Number{21, 22}, []protowire.Number{29, 28}
 			}
 			for _, f := range allFields {
@@ -145,6 +179,18 @@ func parseGachaPools(data []byte) (map[int64]GachaPoolInfo, map[int64]int, error
 							info.UpItem[itemID] = struct{}{}
 						}
 					}
+				}
+			}
+			if legacyLayout && len(info.UpItem) == 0 && (typ == 3 || typ == 4) {
+				// The legacy parser accepted a bare featured ID. Require the
+				// corresponding roster in this row to identify it as rank 5.
+				featuredField, rosterField := protowire.Number(29), protowire.Number(21)
+				if typ == 4 {
+					featuredField, rosterField = 28, 22
+				}
+				itemID, err := strconv.ParseInt(strings.TrimSpace(texts[featuredField]), 10, 64)
+				if err == nil && rankItems(texts[rosterField])[itemID] == 5 {
+					info.UpItem[itemID] = struct{}{}
 				}
 			}
 			pools[id] = info

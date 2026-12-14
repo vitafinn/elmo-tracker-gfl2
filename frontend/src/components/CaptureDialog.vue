@@ -11,6 +11,7 @@ import ImportSuccess from './ImportSuccess.vue'
 import ImportLog from './ImportLog.vue'
 import CaptureSecurity from './CaptureSecurity.vue'
 
+defineProps<{privateView?: boolean}>()
 const visible = defineModel({type: Boolean, required: true})
 const flow = useImportStore()
 const security = useCaptureSecurityStore()
@@ -28,6 +29,11 @@ const installingCertificate = ref(false)
 const captureInProgress = computed(() => active.value || starting.value || stopping.value || !!security.status?.Active)
 const setupBusy = computed(() => checkingCertificate.value || installingCertificate.value)
 const connectionReady = computed(() => flow.connectionReady && !flow.reconnecting)
+const historyLockMessage = computed(() => {
+  if (flow.error === 'IMPORT_HISTORY_BUSY') return 'savedConnection.historyBusy'
+  if (flow.error === 'IMPORT_HISTORY_UNAVAILABLE') return 'savedConnection.historyUnavailable'
+  return ''
+})
 const steps = ['guide.stepAccount', 'guide.stepHistory', 'guide.stepReview']
 const currentStep = computed(() => {
   if (certificate.value || captureInProgress.value || setupBusy.value) return 1
@@ -36,7 +42,6 @@ const currentStep = computed(() => {
 const captureLocked = computed(() => captureInProgress.value || setupBusy.value || !!certificate.value || security.busy)
 watch(captureLocked, locked => { flow.captureLocked = locked }, {flush: 'sync', immediate: true})
 
-const reviewAfterCapture = ref(false)
 let unsubscribe: (() => void) | undefined
 const receivedHistory = ref(false)
 let captureCancelled = false
@@ -44,40 +49,28 @@ function cleanup() {
   unsubscribe?.()
   unsubscribe = undefined
   receivedHistory.value = false
-  reviewAfterCapture.value = false
 }
 
-// A capture event can arrive before Windows setup or startup has released its lock.
-watch([visible, () => flow.visible, reviewAfterCapture, () => flow.reviewBlocked], ([open, flowOpen, ready, blocked]) => {
-  if (!open || !flowOpen || !ready || blocked) return
-  reviewAfterCapture.value = false
-  void flow.prepareReview()
+watch([receivedHistory, starting, setupBusy, () => security.busy], ([ready, inStartup, inSetup, inSecurity]) => {
+  if (ready && !inStartup && !inSetup && !inSecurity) void reviewCapture()
 })
 
-function reconnect() {
-  cleanup()
-  flow.reconnect()
-  error.value = ''
+async function reconnect() {
+  await stop()
+  if (!error.value) flow.reconnect()
 }
 
-async function stop(reason: 'captured' | 'manual' | 'close' | 'failed' = 'manual') {
+async function stop() {
   if (stopping.value) return
-  const historyReady = receivedHistory.value && (reason === 'captured' || reason === 'manual')
-  unsubscribe?.()
-  unsubscribe = undefined
+  captureCancelled = true
+  cleanup()
   stopping.value = true
   try {
     await StopCaptureOS()
     error.value = ''
     active.value = false
     if (security.status) security.status.Active = false
-    const canReview = historyReady && !captureCancelled && visible.value && flow.visible
-    cleanup()
-    if (canReview) {
-      flow.captureReady()
-      flow.addProgress({Stage: 'captureReady'})
-      reviewAfterCapture.value = reason === 'captured'
-    }
+    if (!flow.busy) flow.forgetConnection()
   } catch (err) {
     active.value = true
     error.value = String(err)
@@ -85,6 +78,22 @@ async function stop(reason: 'captured' | 'manual' | 'close' | 'failed' = 'manual
     stopping.value = false
     void security.refresh()
   }
+}
+
+async function reviewCapture() {
+  if (captureCancelled || !receivedHistory.value) return
+  cleanup()
+  active.value = false
+  if (security.status) security.status.Active = false
+  flow.captureReady()
+  await flow.prepareReview()
+  if (flow.confirming) flow.addProgress({Stage: 'captureReady'})
+  if (flow.reviewError === 'CAPTURE_PROXY_RECOVERY_FAILED') {
+    active.value = true
+    error.value = flow.reviewError
+    flow.reviewError = ''
+  }
+  void security.refresh()
 }
 
 async function beginCapture() {
@@ -99,21 +108,22 @@ async function beginCapture() {
   unsubscribe = EventsOnce('captureSuccess', () => {
     if (captureCancelled || !visible.value || !flow.visible || stopping.value || security.busy) return
     receivedHistory.value = true
-    if (!starting.value) void stop('captured')
   })
   try {
     const connect = flow.newAccount ? StartNewAccountCaptureOS : StartCaptureOS
     await connect(mode.value === 'manual' ? uid.value.trim() : mode.value)
     active.value = true
-    if (captureCancelled || !visible.value || !flow.visible) await stop('close')
-    else if (receivedHistory.value) await stop('captured')
+    if (captureCancelled || !visible.value || !flow.visible) {
+      starting.value = false
+      await stop()
+    }
   } catch (err) {
     cleanup()
-    await stop('failed')
-    if (!error.value) error.value = String(err)
+    error.value = String(err)
+    if (error.value === 'CAPTURE_PROXY_RECOVERY_FAILED') await security.refresh()
   } finally {
     starting.value = false
-    void security.refresh()
+    if (!receivedHistory.value) void security.refresh()
   }
 }
 
@@ -165,15 +175,16 @@ function removed() {
   active.value = false
   if (security.status) security.status.Active = false
   cleanup()
+  flow.forgetConnection()
 }
 
 async function beforeClose(done: () => void) {
   if (security.busy || flow.busy || starting.value || stopping.value || setupBusy.value) return
   cleanup()
-  if (captureInProgress.value) await stop('close')
+  if (captureInProgress.value || flow.confirming || flow.preparing) await stop()
   if (captureInProgress.value) return
   backFromCertificate()
-  flow.successVisible = false
+  flow.dismissSuccess()
   flow.dismissReview()
   done()
 }
@@ -184,7 +195,7 @@ watch(() => flow.visible, open => {
     captureCancelled = true
     cleanup()
     certificate.value = null
-    if (captureInProgress.value && !starting.value && !stopping.value) void stop('close')
+    if ((captureInProgress.value || flow.preparing) && !starting.value && !stopping.value) void stop()
   }
 }, {flush: 'sync'})
 watch([visible, captureInProgress, currentStep, () => flow.confirming, () => flow.busy, () => flow.successVisible], () => {
@@ -193,6 +204,8 @@ watch([visible, captureInProgress, currentStep, () => flow.confirming, () => flo
 onBeforeUnmount(() => {
   captureCancelled = true
   cleanup()
+  if (captureInProgress.value || flow.captured || flow.preparing) void stop()
+  flow.dismissSuccess()
   flow.dismissReview()
   flow.captureLocked = false
 })
@@ -203,28 +216,25 @@ onBeforeUnmount(() => {
     width="680" align-center append-to-body :title="$t(flow.confirming && flow.canConfirm ? 'importReview.title' : 'guide.import')"
     :close-on-click-modal="false" :before-close="beforeClose">
     <div ref="guide" class="import-guide">
-      <section v-if="flow.lastResult && connectionReady && !flow.reviewBlocked && !flow.successVisible" class="sync-summary">
-        <strong>{{ $t('syncSuccess.previous') }}</strong>
-        <p>{{ flow.lastResult }}</p><small>{{ flow.lastSync }}</small>
-        <button class="text-link" @click="flow.successVisible = true">{{ $t('syncSuccess.details') }}</button>
-      </section>
       <ol v-if="!flow.busy && !flow.preparing && !flow.confirming && !flow.successVisible && (!connectionReady || flow.captured)" class="import-steps" :aria-label="$t('guide.import')">
         <li v-for="(step, index) in steps" :key="step" :aria-current="currentStep === index ? 'step' : undefined">
           <span aria-hidden="true">{{ index + 1 }}</span> {{ $t(step) }}
         </li>
       </ol>
       <p v-if="!connectionReady && currentStep === 0 && !flow.busy && !flow.preparing">{{ $t('guide.intro') }}</p>
+      <p v-if="flow.cancelled" role="status">{{ $t('savedConnection.cancelled') }}</p>
       <section v-if="error || flow.error || flow.reviewError" class="guide-error" role="alert">
-        <strong>{{ $t(flow.reviewError === 'IMPORT_REVIEW_CHANGED' ? 'importReview.reviewChanged' : flow.reviewError ? 'guide.reviewFailed' : error ? captureInProgress ? 'guide.stopFailed' : 'guide.connectionFailed' : 'guide.failed') }}</strong>
-        <p>{{ $t(flow.reviewError ? 'guide.reviewRecovery' : error ? captureInProgress ? 'guide.stopRecovery' : 'guide.connectionRecovery' : 'guide.recovery') }}</p>
-        <details><summary>{{ $t('guide.technical') }}</summary><p class="break-all">{{ error || flow.reviewError || flow.error }}</p></details>
+        <strong>{{ $t(historyLockMessage || (error === 'CAPTURE_PROXY_IN_USE' ? 'savedConnection.proxyInUse' : error === 'CAPTURE_PROXY_RECOVERY_FAILED' ? 'savedConnection.proxyRecovery' : flow.reviewError === 'IMPORT_REVIEW_CHANGED' ? 'importReview.reviewChanged' : flow.reviewError ? 'guide.reviewFailed' : error ? captureInProgress ? 'guide.stopFailed' : 'guide.connectionFailed' : 'guide.failed')) }}</strong>
+        <p v-if="!historyLockMessage">{{ $t(flow.reviewError ? 'guide.reviewRecovery' : error ? captureInProgress ? 'guide.stopRecovery' : 'guide.connectionRecovery' : 'guide.recovery') }}</p>
+        <details v-if="!privateView"><summary>{{ $t('guide.technical') }}</summary><p class="break-all">{{ error || flow.reviewError || flow.error }}</p></details>
       </section>
       <section v-if="flow.busy" class="guide-step" role="status">
         <h3>{{ flow.result ? $t('syncSuccess.title') : $t('importReview.importing') }}</h3>
-        <p v-if="flow.result">{{ flow.result }}</p>
+        <p v-if="flow.result && !privateView">{{ flow.result }}</p>
         <p v-if="flow.result && security.busy">{{ $t('captureSecurity.removing') }}</p>
+        <el-button v-if="!flow.result" :disabled="flow.cancelling" @click="flow.cancelImport()">{{ $t('guide.cancel') }}</el-button>
       </section>
-      <ImportSuccess v-else-if="flow.successVisible" />
+      <ImportSuccess v-else-if="flow.successVisible" :private-view="privateView"/>
       <ImportConfirmation v-else-if="flow.confirming" :reconnect-disabled="security.busy" @reconnect="reconnect" />
       <section v-else-if="flow.preparing" class="guide-step" role="status">
         <h3>{{ $t(flow.captured ? 'guide.connected' : 'importReview.preparing') }}</h3>
@@ -244,17 +254,31 @@ onBeforeUnmount(() => {
           <el-button type="primary" @click="installCertificate">{{ $t('certificate.install') }}</el-button>
           <button class="action-button" @click="backFromCertificate">{{ $t('guide.backToAccount') }}</button>
         </div>
-        <details class="certificate-more"><summary>{{ $t('certificate.detailsTitle') }}</summary>
-          <p>{{ $t('certificate.warning') }}</p>
-          <div class="certificate-identity"><span>{{ $t('certificate.thumbprint') }}</span><code>{{ certificate.Thumbprint }}</code></div>
-          <p>{{ $t('certificate.compare') }}</p>
-          <p v-if="certificate.Legacy">{{ $t('certificate.legacy') }}</p>
-          <p>{{ $t('certificate.files') }}<br><code class="certificate-path">{{ certificate.Directory }}</code></p>
-          <p>{{ $t('certificate.removal') }}</p>
+        <details class="certificate-more">
+          <summary>{{ $t('certificate.detailsTitle') }}</summary>
+          <div class="certificate-detail-group">
+            <h4>{{ $t('certificate.warningTitle') }}</h4>
+            <p>{{ $t('certificate.warning') }}</p>
+          </div>
+          <div class="certificate-detail-group">
+            <h4>{{ $t('certificate.thumbprint') }}</h4>
+            <code class="certificate-thumbprint">{{ certificate.Thumbprint }}</code>
+            <p>{{ $t('certificate.compare') }}</p>
+          </div>
+          <div class="certificate-detail-group">
+            <h4>{{ $t('certificate.filesTitle') }}</h4>
+            <p>{{ $t('certificate.files') }}</p>
+            <code v-if="!privateView && certificate.Directory" class="certificate-path">{{ certificate.Directory }}</code>
+            <p v-if="certificate.Legacy">{{ $t('certificate.legacy') }}</p>
+          </div>
+          <div class="certificate-detail-group">
+            <h4>{{ $t('certificate.removalTitle') }}</h4>
+            <p>{{ $t('certificate.removal') }}</p>
+          </div>
         </details>
       </section>
       <section v-else-if="captureInProgress" class="guide-step">
-        <h3 aria-live="polite">{{ $t(stopping ? receivedHistory ? 'guide.finishingConnection' : 'guide.stopping' : starting ? 'importReview.stages.captureStarted' : mode === 'webshop' && !flow.webshopReady ? 'guide.webshopStep' : 'guide.openHistory') }}</h3>
+        <h3 aria-live="polite">{{ $t(stopping ? 'guide.stopping' : starting ? 'importReview.stages.captureStarted' : mode === 'webshop' && !flow.webshopReady ? 'guide.webshopStep' : 'guide.openHistory') }}</h3>
         <template v-if="active && mode === 'webshop' && !flow.webshopReady">
           <p>{{ $t('guide.webshopHelp') }}</p>
         </template>
@@ -268,8 +292,8 @@ onBeforeUnmount(() => {
         <el-button :disabled="starting || security.busy" :loading="stopping" @click="stop()">{{ $t('guide.cancel') }}</el-button>
       </section>
       <section v-else-if="connectionReady || (flow.reviewError && !flow.reconnecting)" class="guide-step">
-        <h3 v-if="connectionReady">{{ $t(flow.captured ? 'guide.connected' : 'guide.savedConnection') }}</h3>
-        <p v-if="connectionReady && !flow.reviewError">{{ $t(flow.captured ? 'guide.ready' : 'guide.savedConnectionHelp') }}</p>
+        <h3 v-if="connectionReady">{{ $t('guide.connected') }}</h3>
+        <p v-if="connectionReady && !flow.reviewError">{{ $t('guide.ready') }}</p>
         <div class="guide-actions">
           <ButtonSyncRecords />
           <button class="action-button" :disabled="flow.confirming || security.busy" @click="reconnect">{{ $t('guide.reconnect') }}</button>
@@ -294,10 +318,10 @@ onBeforeUnmount(() => {
         <div class="guide-actions">
           <el-button type="primary" :loading="checkingCertificate" :disabled="flow.reviewBlocked" @click="start">{{ $t('guide.connect') }}</el-button>
         </div>
-        <details><summary>{{ $t('guide.connectionDetails') }}</summary><p class="mt-2">{{ $t('guide.connectionNote') }}</p><p>{{ $t('guide.sameMethod') }}</p></details>
+        <details><summary>{{ $t('guide.connectionDetails') }}</summary><p class="mt-2">{{ $t('savedConnection.temporary') }}</p><p>{{ $t('guide.sameMethod') }}</p></details>
       </section>
-      <ImportLog :show-current="(flow.busy && !flow.result && flow.hasImportProgress) || !!flow.error" />
-      <CaptureSecurity v-if="!certificate && !flow.confirming && !flow.successVisible" :locked="flow.busy || flow.preparing || flow.confirming || setupBusy || starting || stopping" @removed="removed" />
+      <ImportLog :show-current="flow.busy && !flow.result && flow.hasImportProgress" />
+      <CaptureSecurity :private-view="privateView" v-if="!certificate && !flow.confirming && !flow.successVisible" :locked="flow.busy || flow.preparing || flow.confirming || setupBusy || starting || stopping" @removed="removed" />
     </div>
   </el-dialog>
 </template>
@@ -310,11 +334,13 @@ onBeforeUnmount(() => {
 .guide-actions,.certificate-actions {display:flex;gap:12px;flex-wrap:wrap}
 .certificate-identity {display:grid;gap:8px;padding:16px;margin:14px 0;background:var(--ui-input);border:1px solid var(--ui-border);border-radius:8px;max-width:100%}
 .certificate-identity span {color:var(--ui-muted)}
-.certificate-identity code {font-size:calc(16px * var(--text-scale));font-variant-numeric:tabular-nums;overflow-wrap:anywhere;user-select:text;color:var(--ui-text)}
+.certificate-thumbprint {display:block;margin:4px 0;padding:8px 12px;border:1px solid var(--ui-border);border-radius:6px;background:var(--ui-input);font-family:monospace;font-size:calc(16px * var(--text-scale));overflow-wrap:anywhere;user-select:text;color:var(--ui-text)}
 .certificate-permission {color:var(--ui-muted)}
 .cleanup-choice {display:flex;align-items:flex-start;gap:10px;cursor:pointer;line-height:1.5}
 .cleanup-choice input {margin-top:5px;width:18px;height:18px;accent-color:var(--ui-action);flex:none}
-.certificate-more {margin-top:22px;border-top:1px solid var(--ui-border);padding-top:12px;color:var(--ui-muted);max-width:100%}
+.certificate-more {width:100%;border-top:1px solid var(--ui-border);padding-top:12px;color:var(--ui-muted)}
 .certificate-more summary {color:var(--ui-action);cursor:pointer}
-.certificate-more p {margin-top:12px}
+.certificate-detail-group {margin-top:12px}
+.certificate-detail-group h4 {margin:0 0 4px;color:var(--ui-text);font-weight:650}
+.certificate-detail-group p + code,.certificate-detail-group code + p {display:block;margin-top:4px}
 </style>

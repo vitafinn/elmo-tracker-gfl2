@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -141,6 +143,34 @@ func TestConfirmImportPropagatesStartupCancellation(t *testing.T) {
 	}
 	if app.importBusy || app.pendingImport != nil {
 		t.Fatal("canceled import left the confirmation busy or reusable")
+	}
+}
+
+func TestConfirmImportHistoryBusyConsumesReviewAndCleansUp(t *testing.T) {
+	testImportAccounts(t)
+	path := filepath.Join(t.TempDir(), "history.sqlite")
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	previous := db.Location
+	db.Location = db.DatabaseLocation{Path: path}
+	t.Cleanup(func() { db.Location = previous })
+
+	release, err := db.LockHistory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+
+	app, preview := pendingFixture(t)
+	if result, err := app.ConfirmImport(preview.Ticket, "123"); result != nil || !errors.Is(err, errImportHistoryBusy) {
+		t.Fatalf("busy history import = %v, %v", result, err)
+	}
+	if app.importBusy || app.importCancel != nil || app.pendingImport != nil {
+		t.Fatal("busy history left an active import or review")
+	}
+	if _, err := app.ConfirmImport(preview.Ticket, "123"); !errors.Is(err, errImportReviewChanged) {
+		t.Fatalf("busy review was reusable: %v", err)
 	}
 }
 

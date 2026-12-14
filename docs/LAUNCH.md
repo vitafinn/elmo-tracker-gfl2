@@ -19,4 +19,4 @@ The workflow builds the app with the selected version and this repository's Rele
 - List untested regions honestly. Do not mark Haoplay paths tested without a live test.
 - Check package contents and screenshots for private information.
 
-Use the separate publishing checkout under the separate publishing checkout under `build/publish`. It retains the upstream history. Do not use the earlier fresh-history snapshot. Keep published release tags and their source commits intact.
+Use the separate publishing checkout under `build/publish`. It retains the upstream history. Do not use the earlier fresh-history snapshot. Keep published release tags and their source commits intact.

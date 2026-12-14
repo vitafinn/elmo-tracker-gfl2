@@ -10,10 +10,12 @@ import (
 )
 
 type App struct {
-	ctx           context.Context
-	importMu      sync.Mutex
-	pendingImport *preparedImport
-	importBusy    bool
+	ctx            context.Context
+	importMu       sync.Mutex
+	pendingImport  *preparedImport
+	pendingHistory *preparedHistory
+	importBusy     bool
+	importCancel   context.CancelFunc
 }
 
 func NewApp() *App {
@@ -59,11 +61,9 @@ func (a *App) ForgetSavedConnection() error {
 func (a *App) forgetSavedConnection(forget func() error) error {
 	a.importMu.Lock()
 	defer a.importMu.Unlock()
-	if a.importBusy {
+	if a.importBusy || a.pendingImport != nil {
 		return errSavedConnectionBusy
 	}
-	// Any forget attempt invalidates the credential snapshot held by a review.
-	a.pendingImport = nil
 	if err := forget(); errors.Is(err, service.ErrSavedConnectionBusy) {
 		return errSavedConnectionBusy
 	} else if err != nil {
@@ -73,6 +73,12 @@ func (a *App) forgetSavedConnection(forget func() error) error {
 }
 
 func (a *App) StopCaptureOS() error {
+	a.importMu.Lock()
+	defer a.importMu.Unlock()
+	a.pendingImport = nil
+	if a.importCancel != nil {
+		a.importCancel()
+	}
 	return service.StopCapture()
 }
 

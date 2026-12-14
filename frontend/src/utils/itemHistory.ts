@@ -24,10 +24,30 @@ export function summarizeCopies(records: handler.DisplayRecord[]) {
     longestSequence: records.length ? Math.max(...records.map(record=>record.Count)) : 0,
     highestRecord: records[costs.indexOf(Math.max(...costs))],
     rarityEstimated: records.some(record=>record.SequenceEstimated || record.CostBasis==='unknownRarity'),
-    estimates: records.filter(record=>['estimatedOutcome','carried'].includes(record.CostBasis)).length,
-    unknown: records.filter(record=>['unknown','incomplete'].includes(record.CostBasis)).length}
+    estimates: records.filter(record=>record.CostBasis === 'carried').length,
+    unknown: records.filter(record=>['bannerUnknown','unknown','incomplete'].includes(record.CostBasis)).length}
 }
 export function outcomeKey(outcome: string) {
+  if (outcome === 'beforeSelector' || outcome === 'unselected') return `historyFilters.${outcome}`
   return outcome === 'win' ? 'guide.won' : outcome === 'loss' ? 'guide.lost' : `selector.outcome.${outcome || 'unknown'}`
 }
 export function oddsFor(poolType: number) { return [4,7,-7].includes(poolType) ? '75/25' : '50/50' }
+
+export function canOpenPull(event: MouseEvent) {
+  if (event.defaultPrevented || event.detail > 1) return false
+  if (!event.detail) return true // Native keyboard and assistive technology activation.
+  const element = event.currentTarget as HTMLElement
+  const selection = element.ownerDocument.getSelection()
+  return !selection?.rangeCount || selection.isCollapsed || !selection.getRangeAt(0).intersectsNode(element)
+}
+
+export function openPullRow(event: MouseEvent) {
+  const target = event.target as Element | null
+  const row = event.currentTarget as HTMLElement
+  const control = target?.closest('button, a, input, select, textarea, label, summary, [role="button"], [contenteditable], [tabindex]')
+  if (control && control !== row && row.contains(control)) return
+  if (!canOpenPull(event)) return
+  const trigger = row.querySelector<HTMLButtonElement>('button[data-pull-trigger]:enabled:not([aria-disabled="true"])')
+  trigger?.focus({preventScroll: true})
+  trigger?.click()
+}

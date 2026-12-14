@@ -13,6 +13,13 @@ proto
 
 # Local account data and credentials
 *.db-*
+*.db.history-lock
+elmo-history-safety/
+.elmo-history-*.tmp
+elmo-history*.json
+elmo-account-history*.json
+elmo-pulls*.csv
+elmo-history*.csv
 *.sqlite*
 *.log.*
 *Player.log*
@@ -33,3 +40,6 @@ ElmoBeacon/
 save_gacha_info - Copy.py
 build/privacy-preview/
 build/publish/
+
+# Optional local game artwork. Public builds work without these images.
+/frontend/src/assets/rewards/

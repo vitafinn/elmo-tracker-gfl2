@@ -12,9 +12,9 @@ const read = path => fs.readFileSync(new URL(path, import.meta.url), 'utf8')
 const capture = parse(read('../src/components/CaptureDialog.vue')).descriptor
 const componentRender = template => new Function('Vue', compile(template, {mode: 'function', prefixIdentifiers: true}).code)(Vue)
 
-async function renderComponent(render, setup, components = {}) {
+async function renderComponent(render, setup, components = {}, translate = key => key) {
   const app = Vue.createSSRApp({render, setup: () => setup})
-  app.config.globalProperties.$t = key => key
+  app.config.globalProperties.$t = translate
   for (const [name, component] of Object.entries(components)) app.component(name, component)
   const html = await renderToString(app)
   // Native template contents are inert in WebView2, even if SSR includes them.
@@ -26,16 +26,17 @@ const buttonRender = componentRender(parse(read('../src/components/ButtonSyncRec
 const stub = {render() { return Vue.h('div', this.$slots.default?.()) }}
 const noop = () => {}
 
-async function dialog({flow = {}, ...state} = {}) {
+async function dialog({flow = {}, translate, ...state} = {}) {
   const defaults = {captured: false, busy: false, preparing: false, confirming: false, error: '', result: ''}
   return renderComponent(dialogRender, {
-    security: {busy: false, removeAfterImport: true}, users: {}, setCleanup: noop,
+    security: {busy: false, removeAfterImport: true}, users: {}, setCleanup: noop, privateView: false,
     beforeClose: noop, start: noop, stop: noop, removed: noop, reconnect: noop, connectionForgotten: noop,
     forgetting: false, captureLocked: false,
     installCertificate: noop, backFromCertificate: noop,
     visible: true, active: false, starting: false, stopping: false, receivedHistory: false, captureInProgress: false,
     error: '', invalidUid: false, certificate: null, checkingCertificate: false, installingCertificate: false,
-    setupBusy: false, connectionReady: Boolean(flow.captured),
+    setupBusy: false, connectionReady: Boolean(flow.captured && !flow.reconnecting),
+    historyLockMessage: flow.error === 'IMPORT_HISTORY_BUSY' ? 'savedConnection.historyBusy' : '',
     steps: ['guide.stepAccount', 'guide.stepHistory', 'guide.stepReview'],
     currentStep: flow.captured ? 2 : state.captureInProgress || state.certificate ? 1 : 0,
     mode: 'manual', uid: '', ...state, flow: {...defaults, ...flow}
@@ -43,7 +44,7 @@ async function dialog({flow = {}, ...state} = {}) {
     'el-dialog': stub, 'el-button': stub, ImportLog: stub, CaptureSecurity: stub, SavedConnection: stub,
     ButtonSyncRecords: {render: buttonRender, setup: () => ({flow})},
     ImportConfirmation: {render: () => Vue.h('section', 'account-review')}, ImportSuccess: stub
-  })
+  }, translate)
 }
 
 test('new import offers a step overview, supported UID methods and the current action', async () => {
@@ -78,7 +79,7 @@ test('webshop capture waits for the UID, then directs the user to Access Record'
   const stopping = await dialog({
     ...captureState, stopping: true, receivedHistory: true, flow: {webshopReady: true, gameReady: true}
   })
-  assert.match(stopping, /guide\.finishingConnection/)
+  assert.match(stopping, /guide\.stopping/)
   assert.match(stopping, /guide\.historyCaptured/)
   assert.doesNotMatch(stopping, /importReview\.title/)
 })
@@ -92,9 +93,9 @@ test('completed capture offers review and reconnect', async () => {
   assert.doesNotMatch(html, /importReview\.confirm/)
 })
 
-test('saved connection review failure offers a retry and reconnect', async () => {
+test('temporary connection review failure offers a retry and reconnect', async () => {
   const html = await dialog({connectionReady: true, flow: {reviewError: 'Mock review failed'}})
-  assert.match(html, /guide\.savedConnection/)
+  assert.match(html, /guide\.connected/)
   assert.match(html, /guide\.reviewRecovery/)
   assert.match(html, /importReview\.title/)
   assert.match(html, /guide\.reconnect/)
@@ -108,23 +109,79 @@ test('reconnect setup has one connect action even with a saved connection and se
   assert.doesNotMatch(html, /guide\.useSavedConnection|importReview\.addAccount/)
 })
 
-test('certificate review shows the expected identity and allows back before Windows consent', async () => {
-  const cert = {Name: 'Elmo Tracker Local Capture CA', Thumbprint: '12345678 ABCDEF00', Trusted: false}
-  const review = await dialog({certificate: cert})
-  assert.match(review, /Elmo Tracker Local Capture CA/)
-  assert.match(review, /12345678 ABCDEF00/)
-  assert.match(review, /certificate\.compare/)
-  const main = review.replace(/<details[\s\S]*?<\/details>/g, '')
-  assert.match(main, /certificate\.permission/)
-  assert.match(main, /certificate\.install/)
-  assert.match(main, /guide\.backToAccount/)
-  assert.match(main, /<input[^>]*checked/)
-  assert.doesNotMatch(main, /12345678 ABCDEF00|certificate\.files/)
+const sampleCertificate = {
+  Name: 'Sample Capture Root', Thumbprint: '00000000 11111111 22222222 33333333 44444444',
+  Directory: 'X:/synthetic-certificate-folder', Trusted: false, Legacy: true
+}
+
+function readLocale(locale) {
+  const source = ts.transpileModule(read(`../src/i18n/${locale}.ts`), {
+    compilerOptions: {module: ts.ModuleKind.CommonJS}
+  }).outputText
+  const exports = {}
+  new Function('exports', source)(exports)
+  return exports.default
+}
+
+const english = readLocale('en')
+const translateEnglish = key => key.split('.').reduce((messages, part) => messages?.[part], english) ?? key
+
+test('certificate review keeps consent visible and shows exact verification inside one closed disclosure', async () => {
+  const review = await dialog({certificate: sampleCertificate, translate: translateEnglish})
+  const disclosure = review.match(/<details class="certificate-more">([\s\S]*?)<\/details>/)
+  assert.ok(disclosure)
+  assert.equal((review.match(/<details\b/g) ?? []).length, 1)
+  const main = review.replace(disclosure[0], '')
+  assert.match(main, /read your game’s record link/)
+  assert.match(main, /only if you choose Yes/)
+  assert.match(main, /only reads traffic for its listed game services.*root certificate.*any website/)
+  assert.match(main, /Check this name in the Windows prompt\. Choose No if it differs or you want to cancel\..*Sample Capture Root/)
+  assert.match(main, /<input[^>]*checked[^>]*>.*Remove certificate trust after a successful import/)
+  assert.match(main, /Continue to Windows.*Back to account setup/)
+  assert.doesNotMatch(main, /00000000|synthetic-certificate-folder/)
+  assert.match(disclosure[1], /Why Windows warns.*can’t verify this locally created certificate.*signing key.*impersonating websites/)
+  assert.match(disclosure[1], /<h4>Thumbprint<\/h4><code class="certificate-thumbprint">00000000 11111111 22222222 33333333 44444444<\/code>/)
+  assert.equal(review.split(sampleCertificate.Thumbprint).length, 2)
+  assert.match(disclosure[1], /entire thumbprint.*Windows prompt, ignoring spaces.*Choose No if it differs.*identifies the certificate only.*doesn’t verify the publisher/)
+  assert.match(disclosure[1], /synthetic-certificate-folder.*earlier version.*reuse and removal/)
+  assert.match(disclosure[1], /If the box is checked.*after a successful import.*Remove certificate trust in Capture settings.*stops capture.*keeps your records and local certificate files.*Windows approval again/)
   assert.doesNotMatch(review, /guide\.identify/)
-  const pending = await dialog({certificate: cert, installingCertificate: true})
-  assert.match(pending, /certificate\.showPrompt/)
-  assert.match(pending, /certificate\.hidden/)
-  assert.doesNotMatch(pending, /certificate\.install<|guide\.backToAccount/)
+  assert.match(capture.styles[0].content, /\.certificate-thumbprint\s*\{[^}]*font-family:monospace[^}]*user-select:text/)
+})
+
+test('private certificate review hides the folder and preserves safety help when cleanup is off', async () => {
+  const review = await dialog({certificate: {...sampleCertificate, Legacy: false}, privateView: true,
+    security: {busy: false, removeAfterImport: false}, translate: translateEnglish})
+  assert.doesNotMatch(review, /synthetic-certificate-folder|earlier version|<input[^>]*checked/)
+  assert.match(review, /Keep the signing key \(ca\.key\) private\. Never upload it or attach it to a bug report\./)
+  assert.ok(review.includes(sampleCertificate.Thumbprint))
+  assert.match(review, /If the box is checked, Elmo removes trust/)
+})
+
+test('waiting for Windows retains consent and comparison while setup actions are locked', async () => {
+  const pending = await dialog({certificate: sampleCertificate, installingCertificate: true, translate: translateEnglish})
+  assert.match(pending, /<input[^>]*disabled/)
+  assert.match(pending, /role="status"><strong>Choose Yes or No in the Windows prompt/)
+  assert.match(pending, /prompt may be behind this window.*Show Windows prompt/)
+  assert.match(pending, /Choose No if it differs/)
+  assert.ok(pending.includes(sampleCertificate.Thumbprint))
+  assert.doesNotMatch(pending, /Continue to Windows|Back to account setup/)
+})
+
+test('certificate and timing help are present with matching placeholders in all five locales', () => {
+  const keys = [...Object.keys(english.certificate).map(key => `certificate.${key}`),
+    'captureSecurity.autoHelp', 'captureSecurity.trustLimit', 'luck.model', 'luck.chart',
+    'acquisition.method', 'milestoneLuck.interpolationHelp']
+  for (const locale of ['en', 'ja', 'kr', 'zh-CN-extra', 'zh-TW-extra']) {
+    const messages = locale === 'en' ? english : readLocale(locale)
+    for (const key of keys) {
+      const [group, name] = key.split('.')
+      const value = messages[group]?.[name]
+      assert.ok(value?.trim(), `${locale}: ${key}`)
+      assert.deepEqual(value.match(/\{\w+\}/g), english[group][name].match(/\{\w+\}/g), `${locale}: ${key}`)
+    }
+    assert.match(messages.luck.model, /0\.6%.*58.*80.*0\.7%.*50.*70/)
+  }
 })
 
 test('Windows cleanup keeps the completed import visible while setup actions stay hidden', async () => {
@@ -137,10 +194,10 @@ test('Windows cleanup keeps the completed import visible while setup actions sta
   assert.doesNotMatch(html, /sync\.loading|guide\.identify|guide\.reconnect/)
 })
 
-test('previous sync result stays above connection instructions', async () => {
-  const html = await dialog({flow: {lastResult: 'Imported 12 records', lastSync: 'Today', captured: true}})
-  assert.match(html, /syncSuccess\.previous/)
-  assert.ok(html.indexOf('Imported 12 records') < html.indexOf('guide.connected'))
+test('history lock contention displays its recovery message and collapses the error code', async () => {
+  const html = await dialog({flow: {error: 'IMPORT_HISTORY_BUSY'}})
+  assert.match(html, /role="alert"[^>]*>.*savedConnection\.historyBusy/)
+  assert.match(html, /<details><summary>guide\.technical<\/summary>.*IMPORT_HISTORY_BUSY.*<\/details>/)
 })
 
 const reviewTemplate = parse(read('../src/components/ImportConfirmation.vue')).descriptor.template.content
@@ -164,18 +221,19 @@ test('a matched review shows the account and requires explicit confirmation', as
 })
 
 test('a mismatched connection shows both accounts and cannot start an import', async () => {
-  const mismatch = {...account, Ticket: '', Status: 'mismatch', ConnectionSource: 'sidecar', Connected: {LocalID: '2', UID: '54321', Server: 'us'}}
+  const mismatch = {...account, Ticket: '', Status: 'mismatch', ConnectionSource: 'capture', Connected: {LocalID: '2', UID: '54321', Server: 'us'}}
   const calls = []
   const flow = makeStore(async (source, id) => {
     calls.push([source, id]); return id === 1 ? mismatch : {...account, Selected: mismatch.Connected, Connected: mismatch.Connected}
   })
+  flow.captureReady()
   await flow.openUpdate(true, 1)
   assert.equal(flow.canConfirm, false)
   flow.acknowledged = true
   assert.equal(flow.beginImport(), undefined)
   const html = await accountReview(flow.preview, false)
   assert.match(html, /role="alert"[^>]*>.*importReview\.mismatchTitle/)
-  assert.match(html, /importReview\.viewing.*12345.*savedConnection\.title.*54321/)
+  assert.match(html, /importReview\.viewing.*12345.*importReview\.connected.*54321/)
   assert.match(html, /savedConnection\.switchTo/)
   assert.match(html, /savedConnection\.connectTo/)
   assert.doesNotMatch(html, /importReview\.confirm|importReview\.check/)
@@ -226,11 +284,14 @@ test('latest progress remains visible with the console off', async () => {
   assert.doesNotMatch(html, /<ol|09:00/)
 })
 
-function makeStore(prepareImport, storage = new Map(), prepareNew = id => prepareImport('new', id)) {
+function makeStore(prepareImport, storage = new Map(), prepareNew = id => prepareImport('new', id), users = {}, receiptAPI = {}) {
   const source = ts.transpileModule(read('../src/store/importStore.ts'), {
     compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020}
   }).outputText
-  const imports = {pinia: {defineStore}, vue: Vue, '../../wailsjs/go/handler/App': {PrepareImport: prepareImport, PrepareNewAccountImport: prepareNew}}
+  const imports = {
+    pinia: {defineStore}, vue: Vue, './userStore': {useUserStore: () => users},
+    '../../wailsjs/go/handler/App': {PrepareImport: prepareImport, PrepareNewAccountImport: prepareNew, ...receiptAPI}
+  }
   const exports = {}
   new Function('require', 'exports', 'localStorage', source)(key => imports[key], exports, {
     getItem: key => storage.get(key) ?? null,
@@ -270,6 +331,7 @@ async function startCapture(t, backend = {}) {
   const flow = makeStore(async () => {
     previews++
     assert.equal(flow.captureLocked, false)
+    await backend.prepare?.()
     return {...account, Status: 'newAccount', Selected: null, Connected: {...account.Connected, LocalID: ''}}
   })
   await flow.openUpdate(false)
@@ -330,30 +392,31 @@ test('footer loads immediately and ignores stale account and refresh responses',
   assert.deepEqual(pending.map(request => request.id), [1, 2, 2, 2, 1])
 })
 
-test('early capture success waits for startup, stop and setup locks before opening one review', async t => {
-  let finishStart, finishStop
+test('early capture waits for startup and proxy restoration before review and import', async t => {
+  let finishStart, finishPrepare
+  let stops = 0
   const capture = await startCapture(t, {
     StartCaptureOS: () => new Promise(resolve => { finishStart = resolve }),
-    StopCaptureOS: () => new Promise(resolve => { finishStop = resolve })
+    prepare: () => new Promise(resolve => { finishPrepare = resolve }),
+    StopCaptureOS: async () => { stops++ }
   })
-  const {flow, setup, security} = capture
+  const {flow, security} = capture
+  security.remove = async () => { assert.equal(flow.connectionReady, true) }
+  security.removeAfterImport = true
   flow.addProgress({Stage: 'gameCaptured'})
   capture.receive()
-  assert.equal(finishStop, undefined)
-  assert.equal(capture.previews(), 0)
-  finishStart()
-  await settle()
-  assert.equal(setup.stopping.value, true)
   assert.equal(capture.previews(), 0)
   security.busy = true
-  finishStop()
+  finishStart()
   await capture.started
   await settle()
-  assert.equal(setup.setupBusy.value, false)
   assert.equal(capture.previews(), 0)
   security.busy = false
   await settle()
   assert.equal(capture.previews(), 1)
+  assert.equal(flow.confirming, false)
+  finishPrepare()
+  await settle()
   assert.equal(flow.confirming, true)
   assert.equal(flow.acknowledged, false)
   assert.deepEqual(flow.entries.map(entry => entry.stage), ['captureStarted', 'gameCaptured', 'captureReady'])
@@ -370,7 +433,7 @@ test('early capture success waits for startup, stop and setup locks before openi
       flow.addProgress({Stage: 'syncStarted'})
       assert.equal(flow.hasImportProgress, true)
       flow.addProgress({Stage: 'syncDone'})
-      return {DiffList: []}
+      return {AddedCount: 0, Categories: null, Receipt: ''}
     }},
     'vue-i18n': {useI18n: () => ({t: key => key})},
     '../store/importStore': {useImportStore: () => flow},
@@ -388,13 +451,67 @@ test('early capture success waits for startup, stop and setup locks before openi
   assert.equal(imports, 1)
   assert.equal(historyRefreshes, 1)
   assert.equal(flow.successVisible, true)
-  assert.equal(flow.lastImportEmpty, true)
-  assert.equal(flow.lastResult, 'guide.noNewRecords')
+  assert.equal(flow.importSuccess.AddedCount, 0)
+  assert.equal(flow.result, 'guide.noNewRecords')
   const success = parse(read('../src/components/ImportSuccess.vue')).descriptor
-  const html = await renderComponent(componentRender(success.template.content), {flow, security, view: noop, settings: noop})
-  assert.match(html, /syncSuccess\.upToDate/)
+  const html = await renderComponent(componentRender(success.template.content), {flow, security, view: noop, privateView: false})
+  assert.equal(html.match(/guide\.noNewRecords/g)?.length, 1)
+  assert.doesNotMatch(html, /aria-expanded|<table|<dl/)
   assert.match(html, /syncSuccess\.view/)
   assert.deepEqual(flow.entries.map(entry => entry.stage), ['captureStarted', 'gameCaptured', 'captureReady', 'syncStarted', 'syncDone'])
+  assert.equal(flow.captured, true)
+  assert.equal(flow.newAccount, false)
+  assert.equal(stops, 0)
+})
+
+test('new pulls load on demand and discard stale pages on collapse, account switch, or dismissal', async () => {
+  const users = Vue.reactive({userId: 1})
+  const pages = []
+  const dismissed = []
+  const flow = makeStore(noop, undefined, undefined, users, {
+    GetImportPullPage: (ticket, index) => new Promise(resolve => pages.push({ticket, index, resolve})),
+    DismissImportReceipt: async ticket => { dismissed.push(ticket) }
+  })
+  const row = {Timestamp: 1700000000, Reward: {ItemID: '1002', Name: ''}, Category: 3, Rarity: 5}
+  const success = {AddedCount: 26, Categories: [{Category: 3, Count: 26, FourStarCount: 1, FiveStarCount: 1, FiveStars: [row.Reward]}], Receipt: 'receipt-1'}
+  flow.visible = true
+  flow.showSuccess(success, 1)
+  assert.equal(pages.length, 0)
+  flow.toggleNewPulls()
+  assert.equal(flow.newPullsLoading, true)
+  pages[0].resolve({Rows: [row], HasMore: true})
+  await settle()
+  assert.equal(flow.newPullPage.index, 0)
+
+  const component = parse(read('../src/components/ImportSuccess.vue')).descriptor
+  const html = await renderComponent(componentRender(component.template.content), {
+    flow, security: {}, page: flow.newPullPage, panelId: 'pulls', t: key => key, privateView: false,
+    categoryName: id => `Category ${id}`, rewardName: reward => reward.Name || `Item #${reward.ItemID}`,
+    rarity: rank => `${rank}★`, formatter: new Intl.DateTimeFormat('en'), view: noop, changePage: noop
+  })
+  assert.match(html, /aria-expanded="true"\s+aria-controls="pulls"/)
+  assert.match(html, /<section[^>]+id="pulls"[^>]+aria-labelledby="pulls-toggle"/)
+  assert.equal((html.match(/scope="col"/g) || []).length, 4)
+  assert.match(html, /<time datetime="2023-11-14T22:13:20.000Z">/)
+  assert.match(html, /Item #1002.*Category 3.*5★/)
+
+  const pending = flow.loadNewPulls(1)
+  assert.deepEqual(pages.map(({ticket, index}) => [ticket, index]), [['receipt-1', 0], ['receipt-1', 1]])
+  flow.toggleNewPulls()
+  pages[1].resolve({Rows: [row], HasMore: false})
+  await pending
+  assert.equal(flow.newPullPage, null)
+  flow.toggleNewPulls()
+  users.userId = 2
+  pages[2].resolve({Rows: [row], HasMore: true})
+  await settle()
+  assert.equal(flow.importSuccess, null)
+  assert.equal(flow.newPullPage, null)
+  assert.equal(flow.successVisible, false)
+  flow.showSuccess({...success, Receipt: 'receipt-2'}, 2)
+  flow.visible = false
+  assert.deepEqual(dismissed, ['receipt-1', 'receipt-2'])
+  assert.equal(flow.importSuccess, null)
 })
 
 for (const action of ['cancel', 'close', 'hide']) {
@@ -415,22 +532,18 @@ for (const action of ['cancel', 'close', 'hide']) {
   })
 }
 
-test('capture stop failure retains manual recovery and skips automatic preview after retry', async t => {
-  let attempts = 0
-  const capture = await startCapture(t, {StopCaptureOS: async () => {
-    if (++attempts === 1) throw new Error('Stop failed')
-  }})
+test('proxy restoration failure blocks review until capture is stopped', async t => {
+  const capture = await startCapture(t, {prepare: async () => { throw 'CAPTURE_PROXY_RECOVERY_FAILED' }})
   await capture.started
   capture.receive()
   await settle()
-  assert.match(capture.setup.error.value, /Stop failed/)
+  assert.equal(capture.setup.error.value, 'CAPTURE_PROXY_RECOVERY_FAILED')
   assert.equal(capture.flow.captureLocked, true)
-  assert.equal(capture.previews(), 0)
+  assert.equal(capture.flow.confirming, false)
+  assert.equal(capture.previews(), 1)
   await capture.setup.stop()
-  await settle()
-  assert.equal(capture.flow.captured, true)
-  assert.equal(capture.previews(), 0)
-  await capture.flow.prepareReview()
+  assert.equal(capture.flow.captured, false)
+  assert.equal(capture.flow.captureLocked, false)
   assert.equal(capture.previews(), 1)
 })
 
@@ -534,8 +647,9 @@ test('first run clears stale errors and opens setup without asking for a connect
   assert.doesNotMatch(html, /guide\.connectionUnavailable|guide\.reviewFailed|guide\.failed/)
 })
 
-test('existing history without a usable connection goes to setup with a reason', async () => {
+test('an expired temporary connection goes to setup with a reason', async () => {
   const flow = makeStore(async () => { throw 'IMPORT_CONNECTION_UNAVAILABLE' })
+  flow.captureReady()
   await flow.openUpdate(true)
   assert.equal(flow.connectionReady, false)
   assert.equal(flow.confirming, false)
@@ -548,35 +662,39 @@ test('existing history without a usable connection goes to setup with a reason',
 test('reusable connection opens review directly and explicit reconnect discards its ticket', async () => {
   let calls = 0
   const flow = makeStore(async () => { calls++; return account })
+  await flow.finishImport()
   await flow.openUpdate(true)
   assert.deepEqual(flow.preview, account)
   assert.equal(flow.beginImport(), undefined)
   assert.match(await dialog({flow, connectionReady: true}), /account-review/)
-  flow.reconnect()
+  flow.forgetConnection()
   assert.equal(calls, 1)
   assert.equal(flow.preview, null)
   assert.equal(flow.beginImport(), undefined)
   assert.match(await dialog({flow}), /guide\.identify.*>guide\.connect</)
   flow.visible = false
   await flow.openUpdate(true)
-  assert.equal(calls, 2)
-  assert.deepEqual(flow.preview, account)
+  assert.equal(calls, 1)
+  assert.equal(flow.preview, null)
   assert.equal(flow.beginImport(), undefined)
 })
 
-test('only the exact Wails credential rejection opens reconnection setup', async () => {
+test('only the exact Wails credential rejection displays the credential-specific recovery', async () => {
   let calls = 0
   const flow = makeStore(async () => { calls++; return account })
+  flow.captureReady()
   await flow.openUpdate(true)
   flow.acknowledged = true
   assert.ok(flow.beginImport())
-  flow.failImport('history request rejected (code 401)')
+  await flow.failImport('history request rejected (code 401)')
   assert.match(flow.error, /code 401/)
-  assert.equal(flow.connectionReady, true)
+  assert.equal(flow.connectionReady, false)
+  assert.equal(flow.setupReason, '')
+  flow.captureReady()
   await flow.prepareReview()
   flow.acknowledged = true
   assert.ok(flow.beginImport())
-  flow.failImport('IMPORT_CREDENTIALS_REJECTED')
+  await flow.failImport('IMPORT_CREDENTIALS_REJECTED')
   assert.equal(flow.error, '')
   assert.equal(flow.connectionReady, false)
   assert.equal(flow.busy, false)
@@ -598,15 +716,12 @@ test('a fresh capture is available for review without saved account history', as
   assert.deepEqual(flow.preview, account)
 })
 
-test('detailed log defaults on, preserves explicit choices across reload and is visible in clean setup', async () => {
-  const storage = new Map()
-  const reload = () => makeStore(noop, storage)
-  const flow = reload()
-  assert.equal(flow.verbose, true)
-  flow.setVerbose(false)
-  assert.equal(reload().verbose, false)
+test('detailed log is collapsed by default and toggles for the current app session', async () => {
+  const flow = makeStore(noop)
+  assert.equal(flow.verbose, false)
   flow.setVerbose(true)
-  assert.equal(reload().verbose, true)
+  assert.equal(flow.verbose, true)
+  assert.equal(makeStore(noop).verbose, false)
   const template = parse(read('../src/components/ImportLog.vue')).descriptor.template.content.replace(' as HTMLInputElement', '')
   const html = await renderComponent(componentRender(template), {showCurrent: false, flow})
   assert.match(html, /<input[^>]*checked/)
@@ -627,8 +742,9 @@ test('header is the sole update entry point and the dialog owns the scroll bound
   assert.match(css, /pull-history-overlay \.el-overlay-dialog \{overflow:hidden/)
   assert.match(css, /\.el-dialog\.import-dialog \{display:flex;flex-direction:column;max-height:calc\(100dvh/)
   assert.match(css, /\.import-dialog > \.el-dialog__body \{[^}]*overflow-y:auto/)
-  for (const file of ['CharacterDetails', 'ButtonColorPalette', 'HelpDialog']) {
+  for (const file of ['CharacterDetails', 'AppSettings', 'HelpDialog']) {
     const template = parse(read('../src/components/' + file + '.vue')).descriptor.template.content
-    assert.match(template, /modal-class="app-dialog-overlay" align-center append-to-body/)
+    assert.match(template, /modal-class="app-dialog-overlay"\s+align-center\s+append-to-body/)
   }
+  assert.doesNotMatch(read('../src/components/ButtonColorPalette.vue'), /<el-dialog\b/)
 })

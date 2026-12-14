@@ -73,6 +73,18 @@ func TestSuccessfulHistoryCheckSurvivesLegacyDatabaseReopen(t *testing.T) {
 		for _, diff := range result.DiffList {
 			added += diff.Count
 		}
+		var newPulls int
+		for _, pool := range result.CommittedPulls() {
+			for _, pull := range pool {
+				if pull.UserId != account.Id || (want == 1 && pull.ItemId != 12) {
+					t.Fatalf("result included a pre-existing pull or another account's pull: %+v", pull)
+				}
+				newPulls++
+			}
+		}
+		if newPulls != want {
+			t.Fatalf("result has %d committed pulls, want %d", newPulls, want)
+		}
 		check := read(account)
 		if added != want || check == nil || check.AddedCount != want || check.CheckedAt < before || check.CheckedAt > time.Now().Unix() {
 			t.Fatalf("account %d: result added %d, saved check = %+v, want %d with a current timestamp", account.Id, added, check, want)

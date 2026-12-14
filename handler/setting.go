@@ -3,38 +3,56 @@ package handler
 import (
 	"ElmoBeacon/db"
 	"ElmoBeacon/model"
-	"github.com/pkg/errors"
-	"github.com/rs/zerolog/log"
+	"errors"
+	"strconv"
+
+	"xorm.io/xorm"
 )
 
+// The generic preference bridge is only for navigation and language. Account
+// labels, target changes and import receipts have dedicated validation paths.
 func (a *App) SetSetting(key, value string) error {
-	has, err := db.Engine.Get(&model.Setting{Key: key})
-	if err != nil {
-		log.Error().Err(err).Msg("")
-		return errors.New("error occurred when get setting from db")
+	switch key {
+	case "lang":
+		switch value {
+		case "en", "zh-CN", "zh-TW", "ja", "kr":
+		default:
+			return errors.New("unknown language")
+		}
+	case "lastUserId":
+		id, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || id <= 0 || strconv.FormatInt(id, 10) != value {
+			return errors.New("invalid local account")
+		}
+	default:
+		return errors.New("unknown preference")
 	}
-	if !has {
-		_, err = db.Engine.Insert(&model.Setting{Key: key, Value: value})
-		if err != nil {
-			log.Error().Err(err).Msg("")
-			return errors.New("error occurred when set setting to db")
+	return writeSetting(key, value)
+}
+
+func writeSetting(key, value string) error {
+	_, err := db.Engine.Transaction(func(tx *xorm.Session) (any, error) {
+		setting := model.Setting{Key: key, Value: value}
+		updated, err := tx.Where("key = ?", key).Cols("value").Update(&setting)
+		if err != nil || updated != 0 {
+			return nil, err
 		}
-	} else {
-		_, err = db.Engine.Update(&model.Setting{Key: key, Value: value}, &model.Setting{Key: key})
-		if err != nil {
-			log.Error().Err(err).Msg("")
-			return errors.New("error occurred when set setting to db")
-		}
+		_, err = tx.Insert(&setting)
+		return nil, err
+	})
+	if err != nil {
+		return errors.New("could not save preference")
 	}
 	return nil
 }
 
 func (a *App) GetSetting(key string) (string, error) {
+	if key != "lang" && key != "lastUserId" {
+		return "", errors.New("unknown preference")
+	}
 	setting := model.Setting{Key: key}
-	_, err := db.Engine.Get(&setting)
-	if err != nil {
-		log.Error().Err(err).Msg("")
-		return "", errors.Errorf("error occurred when get setting from db by key %s", key)
+	if _, err := db.Engine.Get(&setting); err != nil {
+		return "", errors.New("could not read preference")
 	}
 	return setting.Value, nil
 }

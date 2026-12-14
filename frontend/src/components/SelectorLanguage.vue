@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import {useLangStore} from "../store/langStore.ts";
+import {ref} from 'vue'
+import {useLangStore} from '../store/langStore'
 
 const langOptions = [
   {label: '简体中文', value: 'zh-CN'},
@@ -9,17 +10,27 @@ const langOptions = [
   {label: '한국어', value: 'kr'},
 ]
 const langStore = useLangStore()
+const updating = ref(false)
+
+async function changeLanguage(event: Event) {
+  const select = event.target as HTMLSelectElement
+  updating.value = true
+  try {
+    await langStore.updateLang(select.value)
+  } finally {
+    select.value = langStore.lang || 'en'
+    updating.value = false
+  }
+}
 </script>
 
 <template>
-  <el-dropdown style="--wails-draggable:no-drag">
-    <button class="header-control" :aria-label="$t('appearance.language')">{{ langOptions.find(option=>option.value===langStore.lang)?.label || 'English' }} ⌄</button>
-    <template #dropdown>
-      <el-dropdown-menu>
-        <el-dropdown-item v-for="lang in langOptions" :key="lang.value" @click="langStore.updateLang(lang.value)">
-          <span>{{ lang.value===langStore.lang ? '✓ ' : '' }}{{ lang.label }}</span>
-        </el-dropdown-item>
-      </el-dropdown-menu>
-    </template>
-  </el-dropdown>
+  <label class="settings-language">
+    <span>{{ $t('appearance.language') }}</span>
+    <select :value="langStore.lang || 'en'" :disabled="updating" @change="changeLanguage">
+      <option v-for="lang in langOptions" :key="lang.value" :value="lang.value" :lang="lang.value === 'kr' ? 'ko' : lang.value">
+        {{ lang.label }}
+      </option>
+    </select>
+  </label>
 </template>

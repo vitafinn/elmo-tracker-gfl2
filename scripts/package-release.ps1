@@ -14,16 +14,19 @@ New-Item -ItemType Directory -Path $releaseRoot | Out-Null
 $package=Join-Path $releaseRoot 'ElmoTracker'
 New-Item -ItemType Directory -Path $package | Out-Null
 Copy-Item -LiteralPath $exePath -Destination (Join-Path $package 'ElmoTracker.exe')
-Copy-Item -LiteralPath LICENSE,README.md -Destination $package
+Copy-Item -LiteralPath LICENSE,README.md,SECURITY.md -Destination $package
 $packageDocs=Join-Path $package 'docs'
 New-Item -ItemType Directory -Path $packageDocs | Out-Null
-Get-ChildItem -LiteralPath docs | Where-Object { $_.Name -notin @('LAUNCH.md', 'RELEASE_NOTES.md') } | ForEach-Object {
- Copy-Item -LiteralPath $_.FullName -Destination $packageDocs -Recurse
+Copy-Item -LiteralPath docs/GUIDE.md,docs/README.zh-CN.md -Destination $packageDocs
+$images = Join-Path $packageDocs 'images'
+New-Item -ItemType Directory -Path $images | Out-Null
+Get-ChildItem -LiteralPath docs/images -File | Where-Object { $_.Extension -in @('.png', '.jpg', '.webp') } | ForEach-Object {
+ Copy-Item -LiteralPath $_.FullName -Destination $images
 }
 $zipName="ElmoTracker-$Version-windows-x64.zip"
 $zipPath=Join-Path $releaseRoot $zipName
 Compress-Archive -LiteralPath $package -DestinationPath $zipPath
 $hash=Get-FileHash -LiteralPath $zipPath -Algorithm SHA256
-"$($hash.Hash.ToLowerInvariant())  $zipName" | Set-Content -LiteralPath (Join-Path $releaseRoot 'SHA256SUMS.txt')
+[System.IO.File]::WriteAllText((Join-Path $releaseRoot 'SHA256SUMS.txt'), "$($hash.Hash.ToLowerInvariant())  $zipName`n", [System.Text.Encoding]::ASCII)
 Write-Output "Release candidate ready: $releaseRoot"
 

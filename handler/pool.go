@@ -34,37 +34,39 @@ type DisplayRecord struct {
 	AcquisitionCount  int64
 	PreviousLoss      *AcquisitionLoss
 	CostBasis         string
+	bannerStart       int64
 }
 
 type PoolInfo struct {
-	BannerPeriods    []BannerPeriod   `json:"bannerPeriods"`
-	ActiveBanners    []BannerPeriod   `json:"activeBanners"`
-	LatestPull       int64            `json:"latestPull"`
-	Pity             PityOverview     `json:"pity"`
-	Rank5Spent       float64          `json:"rank5Spent"`
-	ExpiredPity      int64            `json:"expiredPity"`
-	PendingPity      int64            `json:"pendingPity"`
-	UnknownRankCount int64            `json:"unknownRankCount"`
-	TargetAttempts   int64            `json:"targetAttempts"`
-	TargetWins       int64            `json:"targetWins"`
-	UnknownOutcomes  int64            `json:"unknownOutcomes"`
-	PityEstimated    bool             `json:"pityEstimated"`
-	StoredCount      int64            `json:"storedCount"`
-	RecordList       []DisplayRecord  `json:"recordList"`
-	TotalCount       int64            `json:"totalCount"`
-	Rank5Count       int64            `json:"rank5Count"`
-	Rank4Count       int64            `json:"rank4Count"`
-	Rank3Count       int64            `json:"rank3Count"`
-	Rank2Count       int64            `json:"rank2Count"`
-	Rank5Rate        float64          `json:"rank5Rate"`
-	Rank4Rate        float64          `json:"rank4Rate"`
-	Rank3Rate        float64          `json:"rank3Rate"`
-	Rank2Rate        float64          `json:"rank2Rate"`
-	Rank5Avg         float64          `json:"rank5Avg"`
-	Rank5UpAvg       float64          `json:"rank5UpAvg"`
-	MissingCount     int64            `json:"missingCount"`
-	MissingRate      float64          `json:"missingRate"`
-	MysteryBox       *MysteryBoxStats `json:"mysteryBox,omitempty"`
+	BannerPeriods       []BannerPeriod   `json:"bannerPeriods"`
+	ActiveBanners       []BannerPeriod   `json:"activeBanners"`
+	LatestPull          int64            `json:"latestPull"`
+	Pity                PityOverview     `json:"pity"`
+	Rank5Spent          float64          `json:"rank5Spent"`
+	ExpiredPity         int64            `json:"expiredPity"`
+	PendingPity         int64            `json:"pendingPity"`
+	UnknownRankCount    int64            `json:"unknownRankCount"`
+	TargetAttempts      int64            `json:"targetAttempts"`
+	TargetWins          int64            `json:"targetWins"`
+	UnknownOutcomes     int64            `json:"unknownOutcomes"`
+	BeforeSelectorCount int64            `json:"beforeSelectorCount"`
+	PityEstimated       bool             `json:"pityEstimated"`
+	StoredCount         int64            `json:"storedCount"`
+	RecordList          []DisplayRecord  `json:"recordList"`
+	TotalCount          int64            `json:"totalCount"`
+	Rank5Count          int64            `json:"rank5Count"`
+	Rank4Count          int64            `json:"rank4Count"`
+	Rank3Count          int64            `json:"rank3Count"`
+	Rank2Count          int64            `json:"rank2Count"`
+	Rank5Rate           float64          `json:"rank5Rate"`
+	Rank4Rate           float64          `json:"rank4Rate"`
+	Rank3Rate           float64          `json:"rank3Rate"`
+	Rank2Rate           float64          `json:"rank2Rate"`
+	Rank5Avg            float64          `json:"rank5Avg"`
+	Rank5UpAvg          float64          `json:"rank5UpAvg"`
+	MissingCount        int64            `json:"missingCount"`
+	MissingRate         float64          `json:"missingRate"`
+	MysteryBox          *MysteryBoxStats `json:"mysteryBox,omitempty"`
 }
 
 func getItemRank(id int64) int {
@@ -117,14 +119,6 @@ func getItemRank(id int64) int {
 	return 0
 }
 
-func isStandard5Star(id int64) bool {
-	std := map[int64]bool{
-		1015: true, 1021: true, 1025: true, 1027: true, 1028: true, 1029: true, 1033: true,
-		11016: true, 11020: true, 11038: true, 11044: true, 11047: true, 11053: true, 11056: true, 10333: true,
-	}
-	return std[id]
-}
-
 func itemGrade(item *pb.Item) int {
 	if rank := int(item.GetRank()); rank >= 2 && rank <= 5 {
 		return rank
@@ -146,10 +140,12 @@ func resolvePullRank(itemID int64, item *pb.Item, tableRanks map[int64]int, feat
 }
 
 type pullMetadata struct {
-	items     map[int64]*pb.Item
-	pools     map[int64]service.GachaPoolInfo
-	ranks     map[int64]int
-	languages []map[int64]string
+	verifiedAccount bool
+	gameServer      string
+	items           map[int64]*pb.Item
+	pools           map[int64]service.GachaPoolInfo
+	ranks           map[int64]int
+	languages       []map[int64]string
 }
 
 func (a *App) loadPullMetadata(userID int64) (model.User, pullMetadata, error) {
@@ -165,7 +161,10 @@ func (a *App) loadPullMetadata(userID int64) (model.User, pullMetadata, error) {
 	if err != nil {
 		return user, pullMetadata{}, err
 	}
+	return user, loadPullMetadataFor(user, locale), nil
+}
 
+func loadPullMetadataFor(user model.User, locale string) pullMetadata {
 	current, err := service.GetLangDataMap(user.GameDataDir, user.GameServer, locale)
 	if err != nil {
 		log.Warn().Err(err).Msg("Current language table unavailable")
@@ -178,10 +177,11 @@ func (a *App) loadPullMetadata(userID int64) (model.User, pullMetadata, error) {
 	if err != nil {
 		log.Warn().Err(err).Msg("Banner table unavailable; using stored banner IDs and rank fallbacks")
 	}
-	return user, pullMetadata{
-		items: items, pools: pools, ranks: ranks,
+	return pullMetadata{
+		verifiedAccount: db.ValidHistoryIdentity(user.Uid, user.GameServer),
+		gameServer:      user.GameServer, items: items, pools: pools, ranks: ranks,
 		languages: searchLanguages(user.GameDataDir, user.GameServer, current, locale),
-	}, nil
+	}
 }
 
 func (a *App) GetPoolInfo(userID, poolType int64) (PoolInfo, error) {
@@ -205,6 +205,20 @@ func (a *App) GetPoolInfo(userID, poolType int64) (PoolInfo, error) {
 	}
 
 	now := time.Now().Unix()
+	var standardResults map[model.Record]pullTargetResult
+	if poolType == 1 && len(recordList) > 0 {
+		tx := db.Engine.NewSession()
+		defer tx.Close()
+		changes, err := metadata.bannerTargetChanges(tx, userID, poolType, now)
+		if err != nil {
+			return PoolInfo{}, err
+		}
+		overlay, err := loadPullTargetOverlay(tx, userID, false)
+		if err != nil {
+			return PoolInfo{}, err
+		}
+		standardResults = metadata.standardTargetResults(recordList, changes, now, overlay)
+	}
 	poolInfo := PoolInfo{ActiveBanners: activeLimitedBanners(poolType, now, metadata)}
 	var mysteryBox *mysteryBoxAccumulator
 	if poolType == mysteryBoxPoolType {
@@ -230,12 +244,19 @@ func (a *App) GetPoolInfo(userID, poolType int64) (PoolInfo, error) {
 			}
 		}
 	}
+	activeByID := make(map[int64]*BannerPeriod, len(poolInfo.ActiveBanners))
+	for i := range poolInfo.ActiveBanners {
+		period := &poolInfo.ActiveBanners[i]
+		activeByID[period.ID] = period
+	}
 	var pity pityHistory
 	selectorPity := make(map[int64]pityHistory)
 	if len(recordList) > 0 {
 		var displayRecordList []DisplayRecord
-		var count, judgeCount int64
-		var isPreMissing, sequenceEstimated bool
+		var count int64
+		var sequenceEstimated bool
+		limited := poolType == 3 || poolType == 4
+		chances := make(limitedHistory)
 		selectorHistory := make(selectorGuarantees)
 		var completedPulls int64
 
@@ -247,7 +268,7 @@ func (a *App) GetPoolInfo(userID, poolType int64) (PoolInfo, error) {
 				poolInfo.LatestPull = record.Timestamp
 			}
 			item := metadata.items[record.ItemId]
-			banner := metadata.pools[record.PoolId]
+			banner := metadata.bannerForPull(record)
 			var rank int
 			if mysteryBox != nil {
 				rank = banner.BoxTiers[record.ItemId]
@@ -265,6 +286,10 @@ func (a *App) GetPoolInfo(userID, poolType int64) (PoolInfo, error) {
 				}
 				period.TotalCount++
 				period.LastTimestamp = record.Timestamp
+			}
+			if active := activeByID[record.PoolId]; active != nil && (!limited || banner.StartTime == active.StartTime) {
+				active.TotalCount++
+				active.LastTimestamp = record.Timestamp
 			}
 			poolInfo.TotalCount++
 			if isSelector {
@@ -293,8 +318,22 @@ func (a *App) GetPoolInfo(userID, poolType int64) (PoolInfo, error) {
 				poolInfo.Rank5Count++
 
 				var isMissing, targetKnown bool
+				if poolType == 1 {
+					outcome = standardResults[record].outcome
+					switch outcome {
+					case beforeSelectorOutcome:
+						poolInfo.BeforeSelectorCount++
+					case "win":
+						poolInfo.TargetWins++
+						poolInfo.TargetAttempts++
+					case "loss":
+						poolInfo.TargetAttempts++
+					case "unknown":
+						poolInfo.UnknownOutcomes++
+					}
+				}
 				if isSelector {
-					annotation = annotations[strconv.FormatUint(record.Id, 10)]
+					annotation = annotationForPull(annotations, record.Id)
 					var eligible bool
 					outcome, eligible = selectorHistory.observe(record.PoolId, annotation)
 					isMissing = outcome == "loss"
@@ -316,20 +355,11 @@ func (a *App) GetPoolInfo(userID, poolType int64) (PoolInfo, error) {
 					period.Rank5Count++
 					period.CompletedPulls += count
 					completedPulls += count
-				} else if record.PoolType == 3 || record.PoolType == 4 {
-					if !isPreMissing {
-						judgeCount++
-					}
-					if len(banner.UpItem) > 0 {
-						targetKnown = true
-						_, isUp := banner.UpItem[record.ItemId]
-						isMissing = !isUp
-					} else {
-						isMissing = isStandard5Star(record.ItemId)
-					}
-					if isMissing {
-						poolInfo.MissingCount++
-					}
+				} else if limited {
+					outcome = limitedOutcome(record, banner, now)
+					chances.observe(&poolInfo, record, banner.StartTime, outcome)
+					targetKnown = outcome != "unknown"
+					isMissing = outcome == "offBanner"
 				}
 
 				icon := "Avatar_Head_Unknown_Spine.png"
@@ -360,9 +390,9 @@ func (a *App) GetPoolInfo(userID, poolType int64) (PoolInfo, error) {
 					Timestamp:         record.Timestamp,
 					IsMissing:         isMissing,
 					TargetKnown:       targetKnown,
+					bannerStart:       banner.StartTime,
 				})
 
-				isPreMissing = isMissing
 				count = 0
 				sequenceEstimated = false
 			} else if rank == 4 {
@@ -374,7 +404,9 @@ func (a *App) GetPoolInfo(userID, poolType int64) (PoolInfo, error) {
 			} else {
 				poolInfo.UnknownRankCount++
 				sequenceEstimated = true
-				isPreMissing = false
+				if limited {
+					chances.observe(&poolInfo, record, banner.StartTime, "unknownRarity")
+				}
 				if isSelector {
 					period.UnknownRankCount++
 					selectorHistory[record.PoolId] = "unknown"
@@ -393,8 +425,8 @@ func (a *App) GetPoolInfo(userID, poolType int64) (PoolInfo, error) {
 
 		poolInfo.StoredCount = count
 		poolInfo.PityEstimated = sequenceEstimated
-		if judgeCount > 0 {
-			poolInfo.MissingRate = float64(poolInfo.MissingCount) / float64(judgeCount)
+		if limited && poolInfo.TargetAttempts > 0 {
+			poolInfo.MissingRate = float64(poolInfo.TargetAttempts-poolInfo.TargetWins) / float64(poolInfo.TargetAttempts)
 		}
 		if poolInfo.TotalCount > 0 {
 			poolInfo.Rank5Rate = float64(poolInfo.Rank5Count) / float64(poolInfo.TotalCount)
@@ -410,7 +442,7 @@ func (a *App) GetPoolInfo(userID, poolType int64) (PoolInfo, error) {
 				poolInfo.Rank5Avg = float64(completedPulls) / float64(poolInfo.Rank5Count)
 			}
 		}
-		if poolInfo.Rank5Count-poolInfo.MissingCount > 0 && (!isSelector || poolInfo.UnknownOutcomes == 0) {
+		if poolInfo.Rank5Count-poolInfo.MissingCount > 0 && ((!limited && !isSelector) || poolInfo.UnknownOutcomes == 0) {
 			poolInfo.Rank5UpAvg = float64(poolInfo.TotalCount) / float64(poolInfo.Rank5Count-poolInfo.MissingCount)
 		}
 

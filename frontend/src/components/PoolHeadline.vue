@@ -1,58 +1,43 @@
 <script setup lang="ts">
-import {computed, ref, watch} from 'vue'
+import {computed} from 'vue'
 import {useI18n} from 'vue-i18n'
 import type {handler} from '../../wailsjs/go/models'
+import {useBannerDeadlines, validBannerDate, commonBannerDeadline} from '../utils/bannerDeadlines'
+import {filteredHistoryMessages} from '../i18n/filteredHistory'
 
 type Pity = {pulls: number; hasFiveStar: boolean; estimated: boolean; overview?: handler.PityOverview}
-type ActiveBanner = {id: number; name: string; subtitle?: string; dollName?: string; endTime: number; progress?: Pity; featured?: string}
+type Banner = {id: number; name: string}
+type ActiveBanner = Banner & {subtitle?: string; endTime: number; totalCount: number; progress?: Pity; featured?: string}
 
-const props = defineProps<{poolType?: number; info?: handler.PoolInfo; outfit?: handler.OutfitInfo}>()
-const {t, locale} = useI18n()
+const props = defineProps<{poolType?: number; info?: handler.PoolInfo}>()
+const emit = defineEmits<{
+  'view-banner': [banner: Banner, trigger: HTMLElement]
+  'view-pull': [record: handler.DisplayRecord, trigger: HTMLElement]
+}>()
+const {t, locale} = useI18n({useScope: 'local', messages: filteredHistoryMessages})
 const formatLocale = computed(() => locale.value === 'kr' ? 'ko' : locale.value)
 const date = computed(() => new Intl.DateTimeFormat(formatLocale.value, {dateStyle: 'medium', timeStyle: 'short'}))
 const calendarDate = computed(() => new Intl.DateTimeFormat(formatLocale.value, {dateStyle: 'medium'}))
-const validDate = (seconds: number) => Number.isFinite(seconds) && seconds > 0 && seconds < 253402300800
-const deadlineDate = computed(() => new Intl.DateTimeFormat(formatLocale.value, {
-  year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
-}))
 const number = computed(() => new Intl.NumberFormat(formatLocale.value))
-const duration = computed(() => {
-  const format = (unit: string) => new Intl.NumberFormat(formatLocale.value, {style: 'unit', unit, unitDisplay: 'narrow'})
-  return {day: format('day'), hour: format('hour'), minute: format('minute')}
-})
 const selector = computed(() => [6, 7, -6, -7].includes(props.poolType ?? 0))
 const sharedPool = computed(() => props.poolType === 3 || props.poolType === 4)
 const pityTitle = computed(() => t(sharedPool.value ? 'poolHeadline.sharedPity' : 'poolHeadline.pity'))
 const lineupTitle = computed(() => {
-  if (props.outfit) return t('poolHeadline.outfitSeasons')
   if (props.poolType === 3) return t('poolHeadline.featuredDolls')
   if (props.poolType === 4) return t('poolHeadline.featuredWeapons')
   return t('poolHeadline.banners')
 })
-const newestPull = computed(() => {
-  if (props.info) return props.info.latestPull
-  let latest = 0
-  for (const season of props.outfit?.seasons ?? []) {
-    for (const record of season.records ?? []) latest = Math.max(latest, record.timestamp || 0)
-  }
-  return latest
-})
+const newestPull = computed(() => props.info?.latestPull ?? 0)
+const lastFiveStar = computed(() => sharedPool.value
+  ? props.info?.recordList?.find(record => record.PoolType === props.poolType)
+  : undefined)
 const activeBanners = computed<ActiveBanner[]>(() => {
-  if (props.outfit) {
-    return (props.outfit.seasons ?? []).filter(season => season.status === 'active').map(season => ({
-      id: season.id,
-      name: season.themeName || season.name,
-      dollName: season.dollName,
-      subtitle: season.themeName && season.themeName !== season.name ? season.name : undefined,
-      endTime: season.endTime,
-    }))
-  }
   const info = props.info
   if (!info) return []
   if (selector.value) {
     return (info.bannerPeriods ?? []).filter(banner => banner.status === 'active').map(banner => ({
       ...banner,
-      subtitle: validDate(banner.startTime) ? t('poolHeadline.openedOn', {date: calendarDate.value.format(banner.startTime * 1000)}) : undefined,
+      subtitle: validBannerDate(banner.startTime) ? t('poolHeadline.openedOn', {date: calendarDate.value.format(banner.startTime * 1000)}) : undefined,
       progress: {pulls: banner.tailCount, hasFiveStar: banner.rank5Count > 0, estimated: banner.pityEstimated, overview: banner.pity},
     }))
   }
@@ -60,6 +45,13 @@ const activeBanners = computed<ActiveBanner[]>(() => {
     ...banner,
     featured: props.poolType === 4 ? banner.pity?.featured : undefined,
   }))
+})
+const lastFiveStarBanner = computed(() => {
+  const record = lastFiveStar.value
+  if (!record) return ''
+  const name = record.BannerName || activeBanners.value.find(banner => banner.id === record.BannerID)?.name
+  if (!name) return record.BannerID > 0 ? t('selector.banner', {id: record.BannerID}) : ''
+  return name.trim().normalize('NFKC') === record.Name?.trim().normalize('NFKC') ? '' : name
 })
 const poolPity = computed<Pity | undefined>(() => {
   const info = props.info
@@ -73,43 +65,20 @@ const poolPity = computed<Pity | undefined>(() => {
   }
 })
 
-const now = ref(Date.now())
-// Game schedules include the final second.
-const cutoff = (end: number) => (end + 1) * 1000
-const ended = (end: number) => validDate(end) && now.value >= cutoff(end)
-const deadlines = computed(() => activeBanners.value.map(banner => banner.endTime).filter(validDate))
-const summaryDeadline = computed(() => {
-  const ends = deadlines.value
-  if (ends.length < (sharedPool.value ? 1 : 2) || ends.length !== activeBanners.value.length) return
-  if (ends.every(end => end === ends[0])) return ends[0]
-})
-watch(deadlines, (ends, _previous, onCleanup) => {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const update = () => {
-    now.value = Date.now()
-    const nextCutoff = Math.min(...ends.map(cutoff).filter(time => time > now.value))
-    if (nextCutoff < Infinity) timer = setTimeout(update, Math.min(60_000, nextCutoff - now.value))
-  }
-  onCleanup(() => clearTimeout(timer))
-  update()
-}, {immediate: true})
-
-function deadlineLabel(end: number) {
-  const minutes = Math.floor((cutoff(end) - now.value) / 60_000)
-  if (minutes < 1) return t('poolHeadline.lessThanMinute')
-  const days = Math.floor(minutes / 1440)
-  const hours = Math.floor(minutes / 60) % 24
-  const units = duration.value
-  if (days) return hours ? `${units.day.format(days)} ${units.hour.format(hours)}` : units.day.format(days)
-  const remainder = minutes % 60
-  if (hours) return remainder ? `${units.hour.format(hours)} ${units.minute.format(remainder)}` : units.hour.format(hours)
-  return units.minute.format(remainder)
+const deadlines = computed(() => activeBanners.value.map(banner => banner.endTime))
+const {hasEnded, endingSoon, tone, remaining, localClosingTime} = useBannerDeadlines(() => deadlines.value)
+const summaryDeadline = computed(() => commonBannerDeadline(deadlines.value, sharedPool.value ? 1 : 2))
+const hasRecordedTail = (banner: ActiveBanner) => banner.totalCount > 0 && (banner.progress?.pulls ?? 0) > 0
+const allTailsExpire = computed(() => activeBanners.value.every(hasRecordedTail))
+const lineupEnded = computed(() => activeBanners.value.every(banner => hasEnded(banner.endTime)))
+const bannerLabel = (banner: Banner) => {
+  const id = t('selector.banner', {id: banner.id})
+  if (!banner.name) return id
+  return activeBanners.value.some(other => other.id !== banner.id && other.name === banner.name) ? banner.name + ' · ' + id : banner.name
 }
-function deadlineText(end: number) {
-  const dateText = deadlineDate.value.format(end * 1000)
-  if (ended(end)) return t('poolHeadline.endedAt', {date: dateText})
-  const remaining = deadlineLabel(end)
-  return `${t(selector.value ? 'poolHeadline.pityExpiresIn' : 'poolHeadline.endsIn', {duration: remaining})} · ${dateText}`
+
+function countdownLabel(end: number, pityExpires: boolean) {
+  return t(pityExpires ? 'poolHeadline.pityExpiresIn' : 'poolHeadline.endsIn', {duration: remaining(end)})
 }
 
 const pityLabel = (pity: Pity) => {
@@ -140,70 +109,92 @@ const sharedFeatured = computed(() => props.poolType === 3 ? poolPity.value?.ove
 </script>
 
 <template>
-  <div v-if="activeBanners.length || poolPity || validDate(newestPull)" class="pool-headline">
-    <div v-if="activeBanners.length" class="banner-overview">
-      <div v-if="poolPity || summaryDeadline" class="banner-summary" :class="{'two-metrics': poolPity && summaryDeadline}">
+  <div v-if="activeBanners.length || poolPity || lastFiveStar || validBannerDate(newestPull)" class="pool-headline">
+    <div v-if="activeBanners.length || poolPity || lastFiveStar" :class="{'banner-overview': activeBanners.length || poolType === 1, 'standard-summary':poolType === 1}">
+      <div v-if="poolPity || lastFiveStar || summaryDeadline" :class="{
+        'banner-summary': activeBanners.length,
+        'two-metrics': (poolPity || lastFiveStar) && summaryDeadline,
+        'shared-overview': sharedPool,
+      }">
         <div v-if="poolPity" class="banner-metric pity-metric">
-          <p class="metric-label">{{ pityTitle }}</p>
-          <template v-if="poolPity.overview?.cap">
-            <p class="metric-value pity-value">
-              <strong>{{ number.format(poolPity.pulls) }}</strong><span> / {{ number.format(poolPity.overview.cap) }}</span>
+            <template v-if="activeBanners.length || poolType === 1">
+              <p class="metric-label">{{ pityTitle }}</p>
+              <template v-if="poolPity.overview?.cap">
+                <p class="metric-value pity-value">
+                  <strong>{{ number.format(poolPity.pulls) }}</strong><span> / {{ number.format(poolPity.overview.cap) }}</span>
+                </p>
+                <meter class="pity-meter" :aria-label="pityTitle" :value="poolPity.pulls" :max="poolPity.overview.cap" min="0" />
+              </template>
+              <p v-else class="pity-recorded">{{ pityLabel(poolPity) }}</p>
+            </template>
+            <p v-else class="recorded-pity">{{ pityTitle }} <strong>{{ pityLabel(poolPity) }}</strong></p>
+            <p v-if="pityDetail(poolPity)" :class="{'pity-estimate': !poolPity.overview?.cap}">{{ pityDetail(poolPity) }}</p>
+            <p v-if="featuredLabel(sharedFeatured)" :class="{'featured-guaranteed': sharedFeatured === 'guaranteed'}">
+              {{ featuredLabel(sharedFeatured) }}
             </p>
-            <meter class="pity-meter" :aria-label="pityTitle" :value="poolPity.pulls" :max="poolPity.overview.cap" min="0" />
-          </template>
-          <p v-else class="pity-recorded">{{ pityLabel(poolPity) }}</p>
-          <p v-if="pityDetail(poolPity)" :class="{'pity-estimate': !poolPity.overview?.cap}">{{ pityDetail(poolPity) }}</p>
-          <p v-if="featuredLabel(sharedFeatured)" :class="{'featured-guaranteed': sharedFeatured === 'guaranteed'}">
-            {{ featuredLabel(sharedFeatured) }}
-          </p>
         </div>
+        <div v-if="lastFiveStar" class="last-five-star">
+            <p class="metric-label">{{ t('poolHeadline.lastFiveStar') }}</p>
+            <p><strong>{{ lastFiveStar.Name || t('recordedPulls.unknownReward') }}</strong></p>
+            <span v-if="lastFiveStarBanner">{{ t('recordedPulls.banner') }} · {{ lastFiveStarBanner }}</span>
+            <time v-if="validBannerDate(lastFiveStar.Timestamp)">{{ calendarDate.format(lastFiveStar.Timestamp * 1000) }}</time>
+            <button type="button" class="pull-action" :aria-label="`${t('poolHeadline.viewPull')} · ${lastFiveStar.Name}`"
+              @click="emit('view-pull', lastFiveStar, $event.currentTarget as HTMLElement)">
+              {{ t('poolHeadline.viewPull') }}
+            </button>
+        </div>
+        <slot v-if="poolType === 1" name="totals"/>
         <div v-if="summaryDeadline" class="banner-metric deadline-metric">
-          <p class="metric-label">{{ t(selector ? 'poolHeadline.pityDeadline' : 'poolHeadline.deadline') }}</p>
-          <p class="metric-value countdown" :class="{'ending-soon': !ended(summaryDeadline) && cutoff(summaryDeadline) - now <= 86_400_000}">
-            {{ ended(summaryDeadline) ? t('poolHeadline.ended') : deadlineLabel(summaryDeadline) }}
+          <p class="metric-label">{{ t('poolHeadline.deadline') }}</p>
+          <p class="metric-value countdown" :class="{'ending-soon': endingSoon(summaryDeadline), 'deadline-ended': hasEnded(summaryDeadline)}" :data-deadline-tone="tone(summaryDeadline)">
+            {{ hasEnded(summaryDeadline) ? t('poolHeadline.ended') : countdownLabel(summaryDeadline, allTailsExpire) }}
           </p>
-          <time :datetime="new Date(summaryDeadline * 1000).toISOString()">{{ deadlineDate.format(summaryDeadline * 1000) }}</time>
+          <time :datetime="new Date(summaryDeadline * 1000).toISOString()">{{ localClosingTime(summaryDeadline) }}</time>
         </div>
       </div>
-      <section class="banner-lineup" :aria-label="lineupTitle">
-        <h2 class="lineup-title">{{ lineupTitle }}</h2>
+      <section v-if="activeBanners.length" class="banner-lineup" :aria-label="lineupEnded ? t('poolHeadline.ended') : lineupTitle">
+        <h2 class="lineup-title">{{ lineupEnded ? t('poolHeadline.ended') : lineupTitle }}</h2>
         <ul class="active-banners" :class="{'compact-lineup': sharedPool && summaryDeadline}" role="list">
-          <li v-for="banner in activeBanners" :key="banner.id" :class="{'banner-ended': ended(banner.endTime)}">
-            <strong class="banner-name">{{ banner.name || t('selector.banner', {id: banner.id}) }}</strong>
-            <div v-if="banner.dollName || banner.subtitle" class="banner-subtitle">
-              <span v-if="banner.dollName" class="banner-doll">{{ banner.dollName }}</span>
-              <span v-if="banner.subtitle" class="banner-period">{{ banner.subtitle }}</span>
+          <li v-for="banner in activeBanners" :key="banner.id" :class="{'banner-ended': hasEnded(banner.endTime)}">
+            <strong class="banner-name">{{ bannerLabel(banner) }}</strong>
+            <div v-if="banner.subtitle" class="banner-subtitle">
+              <span class="banner-period">{{ banner.subtitle }}</span>
             </div>
-            <template v-if="!summaryDeadline">
-              <time v-if="validDate(banner.endTime)" :datetime="new Date(banner.endTime * 1000).toISOString()">
-                <template v-if="outfit && !ended(banner.endTime)">
-                  <span class="outfit-countdown">{{ t('poolHeadline.endsIn', {duration: deadlineLabel(banner.endTime)}) }}</span>
-                  <span class="outfit-end-date">{{ deadlineDate.format(banner.endTime * 1000) }}</span>
-                </template>
-                <template v-else>{{ deadlineText(banner.endTime) }}</template>
+            <div v-if="!summaryDeadline && validBannerDate(banner.endTime)" class="banner-deadline">
+              <time v-if="hasEnded(banner.endTime)" :data-deadline-tone="tone(banner.endTime)" :datetime="new Date(banner.endTime * 1000).toISOString()">
+                {{ t('poolHeadline.endedAt', {date: localClosingTime(banner.endTime)}) }}
               </time>
-              <span v-else class="banner-status">{{ t('poolHeadline.active') }}</span>
-            </template>
-            <div v-if="banner.progress && !ended(banner.endTime)" class="banner-pity">
+              <template v-else>
+                <span class="banner-countdown" :class="{'ending-soon': endingSoon(banner.endTime)}" :data-deadline-tone="tone(banner.endTime)">
+                  {{ countdownLabel(banner.endTime, hasRecordedTail(banner)) }}
+                </span>
+                <time :datetime="new Date(banner.endTime * 1000).toISOString()">{{ localClosingTime(banner.endTime) }}</time>
+              </template>
+            </div>
+            <div v-if="banner.progress && banner.totalCount > 0 && !hasEnded(banner.endTime)" class="banner-pity">
               <p class="recorded-pity">{{ pityTitle }} <strong>{{ pityLabel(banner.progress) }}</strong></p>
               <p v-if="pityDetail(banner.progress)" :class="{'pity-estimate': !banner.progress.overview?.cap}">{{ pityDetail(banner.progress) }}</p>
               <p v-if="featuredLabel(banner.progress.overview?.featured)" :class="{'featured-guaranteed': banner.progress.overview?.featured === 'guaranteed'}">
                 {{ featuredLabel(banner.progress.overview?.featured) }}
               </p>
             </div>
-            <span v-else-if="!ended(banner.endTime) && featuredLabel(banner.featured)" :class="{'featured-guaranteed': banner.featured === 'guaranteed'}">
+            <span v-else-if="!hasEnded(banner.endTime) && featuredLabel(banner.featured)" :class="{'featured-guaranteed': banner.featured === 'guaranteed'}">
               {{ featuredLabel(banner.featured) }}
             </span>
+            <p v-if="sharedPool">{{ t('historyFilters.bannerCount', {count: number.format(banner.totalCount)}) }}</p>
+            <template v-if="selector || sharedPool">
+              <button v-if="banner.totalCount > 0 || sharedPool" type="button" class="pull-action"
+                :aria-label="`${t('poolHeadline.viewBannerPulls')} · ${bannerLabel(banner)}`"
+                @click="emit('view-banner', {id: banner.id, name: bannerLabel(banner)}, $event.currentTarget as HTMLElement)">
+                {{ t('poolHeadline.viewBannerPulls') }}
+              </button>
+              <p v-else-if="selector">{{ t('poolHeadline.noPulls') }}</p>
+            </template>
           </li>
         </ul>
       </section>
     </div>
-    <p v-else-if="poolPity" class="recorded-pity">
-      {{ pityTitle }} <strong>{{ pityLabel(poolPity) }}</strong>
-      <span v-if="pityDetail(poolPity)" :class="{'pity-estimate': !poolPity.overview?.cap}">{{ pityDetail(poolPity) }}</span>
-      <span v-if="featuredLabel(sharedFeatured)">{{ featuredLabel(sharedFeatured) }}</span>
-    </p>
-    <p v-if="validDate(newestPull)" class="latest-pull">{{ t('poolHeadline.latest', {date: date.format(newestPull * 1000)}) }}</p>
+    <p v-if="poolType !== 1 && validBannerDate(newestPull)" class="latest-pull">{{ t('poolHeadline.latest', {date: date.format(newestPull * 1000)}) }}</p>
   </div>
 </template>
 
@@ -218,6 +209,14 @@ const sharedFeatured = computed(() => props.poolType === 3 ? poolPity.value?.ove
   overflow-wrap:anywhere;
 }
 .pool-headline p { margin:0 }
+.standard-summary > div:first-child { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.9fr); align-items:center; gap:1rem; padding:var(--card-padding) }
+.standard-summary .pity-value strong { font-size:2.2rem; color:var(--ui-text) }
+.standard-summary .pity-metric { padding-inline-end:1rem; border-inline-end:1px solid var(--ui-border) }
+.standard-summary .pity-meter { width:100%; margin-block:.25rem }
+@container (max-width:38rem) {
+  .standard-summary > div:first-child { grid-template-columns:minmax(0,1fr) }
+  .standard-summary .pity-metric { padding:0 0 .8rem; border:0; border-block-end:1px solid var(--ui-border) }
+}
 .banner-overview {
   overflow:hidden;
   border:1px solid var(--ui-border);
@@ -230,13 +229,40 @@ const sharedFeatured = computed(() => props.poolType === 3 ? poolPity.value?.ove
 .two-metrics .pity-metric { padding-inline-end:1rem }
 .two-metrics .deadline-metric { padding-inline-start:1.15rem; border-inline-start:1px solid var(--ui-border) }
 .metric-label, .lineup-title { color:var(--ui-muted); font-size:.85rem; font-weight:650 }
-.metric-value { color:var(--ui-text); font-weight:650; font-variant-numeric:tabular-nums; line-height:1.16 }
+.metric-value { color:var(--deadline-color,var(--ui-text)); font-weight:650; font-variant-numeric:tabular-nums; line-height:1.16 }
 .pity-value { font-size:2rem; letter-spacing:-.025em }
 .pity-value strong { font-weight:inherit }
 .pity-value span { color:var(--ui-muted); font-size:.6em; letter-spacing:0 }
 .pity-recorded { color:var(--ui-text); font-size:1.15rem; font-weight:650 }
-.countdown { font-size:1.65rem; color:var(--ui-action) }
-.countdown.ending-soon, .pity-estimate { color:var(--ui-warning) }
+.countdown { font-size:1.35rem }
+.banner-deadline { display:flex; flex-wrap:wrap; gap:0 .45rem }
+.banner-countdown { color:var(--deadline-color,var(--ui-text)); font-weight:650; font-variant-numeric:tabular-nums }
+.pity-estimate { color:var(--ui-warning) }
+.last-five-star { display:grid; align-content:start; justify-items:start; gap:.25rem; min-width:0 }
+.last-five-star strong { font-size:1.18rem }
+.shared-overview,.banner-summary.shared-overview.two-metrics {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,10.5rem),1fr)); gap:.85rem 1.25rem;
+}
+.shared-overview .pity-metric { padding:0 }
+.shared-overview > :not(:first-child) { padding-inline-start:1rem; border-inline-start:1px solid var(--ui-border) }
+@container (max-width:35rem) {
+  .shared-overview,.banner-summary.shared-overview.two-metrics { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .shared-overview > .deadline-metric:last-child:nth-child(3) { grid-column:1/-1; border:0; border-top:1px solid var(--ui-border); padding:.65rem 0 0 }
+}
+.last-five-star strong { color:var(--ui-text) }
+.pull-action {
+  justify-self:start;
+  padding:.12rem 0;
+  border:0;
+  background:transparent;
+  color:var(--ui-action);
+  font:inherit;
+  text-align:start;
+  text-decoration:underline;
+  text-underline-offset:.15em;
+  cursor:pointer;
+}
+.pull-action:focus-visible { outline:2px solid var(--ui-focus); outline-offset:2px }
 .banner-metric time { margin-block-start:.2rem }
 .pity-meter {
   appearance:none;
@@ -259,18 +285,29 @@ const sharedFeatured = computed(() => props.poolType === 3 ? poolPity.value?.ove
   gap:.18rem;
   padding:.45rem .65rem;
   border:1px solid var(--ui-border);
+  border-inline-start:3px solid var(--ui-success-border);
   border-radius:7px;
   background:var(--ui-surface);
 }
-.active-banners li.banner-ended { background:transparent }
+/* With one selector period the name, counter and deadline can sit side by side. */
+@container (min-width:36rem) {
+  .active-banners li:only-child:has(.banner-pity) {
+    grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);
+    align-items:start;
+    column-gap:1.25rem;
+    padding:.75rem .9rem;
+  }
+  .active-banners li:only-child:has(.banner-pity) > :is(.banner-name,.banner-subtitle,.pull-action) { grid-column:1 }
+  .active-banners li:only-child .banner-pity { grid-column:2; grid-row:1 / span 2; margin:0 }
+  .active-banners li:only-child:has(.banner-pity) .banner-deadline { grid-column:2; grid-row:3; align-self:end }
+  .active-banners li:only-child:has(.banner-pity) .pull-action { grid-row:3; align-self:end }
+}
+.active-banners li.banner-ended { border-inline-start-color:var(--ui-border); background:transparent }
 .banner-name, .recorded-pity strong { color:var(--ui-text) }
 .banner-name { font-size:.95rem }
 .banner-subtitle { display:grid; gap:.08rem; font-size:.8rem }
-.banner-doll { color:var(--ui-text); font-weight:600 }
-.outfit-countdown { display:block; margin-block-start:.3rem; color:var(--ui-action); font-variant-numeric:tabular-nums }
-.outfit-end-date { display:block; font-size:.8rem }
-.banner-ended :is(.banner-name, .banner-doll) { color:var(--ui-muted) }
-.banner-status, .featured-guaranteed { color:var(--ui-success); font-weight:600 }
+.banner-ended .banner-name { color:var(--ui-muted) }
+.featured-guaranteed { color:var(--ui-success); font-weight:600 }
 .banner-pity { display:grid; gap:.12rem; margin-block-start:.14rem }
 .recorded-pity { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 .5rem }
 .latest-pull { padding-inline:.12rem }

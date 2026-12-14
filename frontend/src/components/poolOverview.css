@@ -1,0 +1,349 @@
+.pool-page { display:flex; flex-direction:column; gap:var(--content-gap); min-width:0; max-width:95rem; margin-inline:auto; container:pool-page / inline-size }
+.page-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem 1rem; margin-bottom:.35rem }
+.heading-title { flex:1 1 17rem; min-width:0; overflow-wrap:anywhere }
+.heading-title h1 { margin:0; letter-spacing:-.025em }
+.heading-meta { margin-top:.3rem; font-size:.9rem; color:var(--ui-muted) }
+.data-view,.history-layout { display:flex; flex-wrap:wrap; gap:4px; min-inline-size:0; max-inline-size:100%; padding:4px; border:1px solid var(--ui-control-border); border-radius:10px; background:var(--ui-input) }
+.data-view label,.history-layout label { flex:1 1 auto; min-inline-size:0; max-inline-size:100%; cursor:pointer }
+.data-view label > span,.history-layout label > span { display:grid; place-items:center; min-block-size:44px; padding:.35rem .85rem; border:1px solid transparent; border-radius:6px; color:var(--ui-muted); text-align:center; overflow-wrap:anywhere }
+.data-view label:hover > span,.history-layout label:hover > span { color:var(--ui-text); background:var(--ui-raised) }
+.data-view input:checked + span,.history-layout input:checked + span { color:var(--ui-text); background:var(--ui-selected); border-color:var(--ui-action); font-weight:650 }
+.data-view input:focus-visible + span,.history-layout input:focus-visible + span,.history-toolbar button:focus-visible { outline:2px solid var(--ui-focus); outline-offset:2px }
+.section-jump { display:inline-flex; align-items:baseline; gap:.4rem; font-size:.86rem; font-weight:500; color:var(--ui-action); padding:.45rem .25rem; border-radius:.35rem }
+.section-jump:hover { text-decoration:underline; text-underline-offset:.2em }
+.section-jump:focus-visible,.page-heading:focus-visible,.history-heading h2:focus-visible { outline:2px solid var(--ui-focus); outline-offset:3px }
+.page-heading,.history-heading h2 { scroll-margin-block-start:1.5rem }
+.pool-figures { border:1px solid var(--ui-border); border-radius:12px; overflow:hidden; background:var(--ui-surface); font-variant-numeric:tabular-nums }
+.primary-figures { display:grid; grid-auto-columns:minmax(0,1fr); grid-auto-flow:column; gap:1px; background:var(--ui-border) }
+.primary-figures :deep(.stat-card) { display:flex; min-inline-size:0; justify-content:flex-start; align-items:baseline; flex-wrap:wrap; align-content:end; column-gap:.5rem; padding:.8rem 1rem; border:0; border-radius:0 }
+.primary-figures :deep(.stat-label) { flex-basis:100%; overflow-wrap:anywhere; line-height:1.35; margin-bottom:.35rem }
+.primary-figures :deep(.stat-value) { font-size:1.45rem; line-height:1.25; overflow-wrap:anywhere; font-variant-numeric:tabular-nums }
+.primary-figures :deep(.stat-note) { font-size:.85rem; margin:0 }
+.secondary-figures,.pool-figures .summary-note { display:flex; flex-wrap:wrap; gap:.4rem 1.35rem; padding:.65rem 1rem; font-size:.875rem; border-top:1px solid var(--ui-border); overflow-wrap:anywhere }
+.secondary-figures { color:var(--ui-muted) }
+.featured-coverage { border-top:1px solid var(--ui-border); padding:.6rem 1rem; line-height:1.45; font-size:.875rem; overflow-wrap:anywhere }
+.featured-coverage summary { color:var(--ui-action); cursor:pointer; width:fit-content }
+.featured-coverage summary:focus-visible { outline:2px solid var(--ui-focus); outline-offset:3px }
+.featured-coverage p { margin:.3rem 0 0; color:var(--ui-muted) }
+.secondary-figures strong { color:var(--ui-text); font-weight:600 }
+.summary-totals small { font-size:.88rem; font-weight:500; color:var(--ui-muted) }
+@container pool-page (max-width:49rem) {
+  .primary-figures :deep(.stat-card) { padding:.6rem .7rem }
+  .primary-figures :deep(.stat-value) { font-size:1.2rem }
+  .primary-figures :deep(.stat-label) { font-size:.83rem }
+}
+@container pool-page (max-width:35rem) {
+  .primary-figures { grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-flow:row }
+  .primary-figures > :last-child:nth-child(odd) { grid-column:1 / -1 }
+}
+.summary-totals { display:grid; gap:.6rem; grid-template-columns:repeat(3,minmax(0,1fr)); min-width:0; font-variant-numeric:tabular-nums }
+.summary-totals div { display:grid; grid-template-rows:1fr auto; gap:.4rem; min-width:0; align-items:end; overflow-wrap:anywhere }
+.summary-totals span { font-size:.9rem; color:var(--ui-muted) }
+.summary-totals strong { font-size:1.7rem; font-weight:650; color:var(--ui-text); line-height:1.2 }
+.summary-totals [data-rarity="5"] { color:var(--ui-rarity-five) }
+.summary-extra,.summary-note { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:.5rem 1.5rem; padding-top:.8rem; border-top:1px solid var(--ui-border); font-size:.9rem }
+.summary-extra span:first-child { margin-inline-end:auto }
+.summary-note { color:var(--ui-warning) }
+.pool-page .history-heading { margin-top:.6rem; padding-block-start:1.15rem; border-block-start:1px solid var(--ui-border); gap:.6rem }
+.history-heading h2 { font-weight:650; font-size:1.22rem; letter-spacing:-.015em }
+.history-heading .history-view { background:var(--ui-input); padding:.2rem; border:1px solid var(--ui-border); border-radius:10px; gap:.2rem }
+.history-heading .history-view button { min-height:2.2rem; border:1px solid transparent; border-radius:7px; background:none; font-size:.92rem; color:var(--ui-muted); padding:.4rem .85rem; box-shadow:none }
+.history-heading .history-view button:is([aria-pressed=true],[aria-selected=true]) { color:var(--ui-text); background:var(--ui-selected); border-color:var(--ui-action) }
+.history-heading .history-view button:hover { color:var(--ui-action); background:var(--ui-raised) }
+.period-navigation { min-width:0; scroll-margin-block-start:4.5rem }
+.history-toolbar,.applied-filters { display:flex; align-items:center; flex-wrap:wrap; gap:.6rem }
+.history-toolbar .record-search { flex:1 1 15rem; min-width:0 }
+.history-toolbar .action-button { display:inline-flex; gap:.5rem; align-items:center; min-height:44px }
+.filter-toggle[aria-expanded=true] { border-color:var(--ui-action); background:var(--ui-selected) }
+.history-layout-controls { display:flex; align-items:center; min-width:0; max-width:100%; gap:.5rem }
+.history-layout { gap:2px; padding:3px }
+.history-layout label > span { display:flex; justify-content:center; align-items:center; gap:.35em; min-block-size:36px; padding:.25em .6em; font-size:.9em }
+.history-layout svg { flex:none }
+.expanded-filters { display:grid; min-width:0; gap:1rem; background:var(--ui-surface); padding:var(--card-padding); border:1px solid var(--ui-border); border-radius:10px }
+.expanded-filters .history-view:last-child { justify-content:space-between }
+.applied-filters:empty { display:none }
+.applied-filters span { color:var(--ui-text); padding:.3rem .6rem; font-size:.85rem; border-radius:.4rem; background:var(--ui-selected) }
+.timeline-timing { display:flex; flex-wrap:wrap; align-items:center; gap:.2rem .5rem }
+.timeline-timing :deep(.timing-context) { display:none }
+.result-label { font-weight:550; color:var(--ui-muted) }
+.result-win,.result-featured { color:var(--ui-success) }
+.result-loss,.result-offBanner { color:var(--ui-loss) }
+.result-guaranteed,.result-initial { color:var(--ui-warning) }
+.pool-page .recorded-table td { vertical-align:middle }
+.recorded-table .pull-date { font-variant-numeric:tabular-nums }
+.recorded-table .pull-timing.empty-pull-field { color:var(--ui-muted) }
+.more-data .history-list tr:is(:hover,:focus-within) td { background:var(--ui-raised) }
+.recorded-table .pull-row { cursor:pointer }
+.recorded-table.history-list .pull-row:is(:hover,:has(button:focus-visible)) td { background:var(--ui-selected) }
+@container (max-width:36rem) {
+  .pool-page .history-heading .history-view { margin-inline-start:0 }
+  .summary-totals strong { font-size:1.4rem }
+  .expanded-filters { padding:.8rem }
+}
+.reward-cell,.reward-actions { display:flex; align-items:center; gap:.35rem }
+.reward-text { min-width:0 }
+.recorded-table .reward-details { display:inline-flex; gap:.4rem; align-items:center; min-width:0; min-height:2rem; color:var(--ui-text); font-weight:650; padding:0; text-align:start; cursor:pointer; overflow-wrap:anywhere }
+.reward-details .pull-chevron { flex:none; color:var(--ui-action); margin-inline:0 .2em }
+.reward-details:hover,.reward-details:focus-visible { color:var(--ui-action); text-decoration:underline; text-underline-offset:.2rem }
+.reward-details:focus-visible { outline:2px solid var(--ui-focus); outline-offset:3px }
+.pool-page:not(.more-data) .recorded-table th { font-size:.88rem; color:var(--ui-muted); font-weight:600 }
+
+/* A long reward must not squeeze the date and result on every other row. */
+.history-list .reward-text { max-inline-size:17rem }
+.history-list .timeline-outcome { gap:0 .55em; align-items:center }
+.history-list .timeline-outcome .text-link { min-block-size:1.65rem }
+.history-compact:not(.more-data) .history-list .reward-text {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:0 .55em;
+}
+.history-compact .history-list .reward-actions { min-inline-size:0 }
+.history-compact .history-list .timeline-target { font-size:.81rem; line-height:1.3 }
+@container pool-page (min-width:50rem) {
+  .pool-page:not(.more-data) .history-list .pull-date { white-space:nowrap }
+  .history-list .result-label { overflow-wrap:normal }
+}
+.history-compact .history-list :is(th,td) { padding:4px 8px; font-size:.88rem; line-height:1.3 }
+.history-compact .history-list .timeline-timing { gap:.2rem .4rem }
+.history-compact .history-list .timeline-timing :deep(.timing-badge) { padding:1px 5px }
+.history-compact .history-list .reward-cell :deep(.reward-icon) { inline-size:26px; block-size:26px; margin-inline-end:0 }
+.history-compact .history-list .reward-cell :deep(.reward-icon--weapon) { inline-size:38px }
+.history-compact .history-list .reward-details { min-height:1.5rem }
+.history-compact .history-list .copy-name { padding:3px }
+
+.recorded-table:is(.history-cards,.history-grid) { min-width:0; overflow:visible; background:none; border:0 }
+:is(.history-cards,.history-grid) table { position:relative; display:block; min-width:0 }
+:is(.history-cards,.history-grid) tbody { display:grid; border:0 }
+:is(.history-cards,.history-grid) tbody tr { min-width:0; border:1px solid var(--ui-border); background:var(--ui-surface) }
+:is(.history-cards,.history-grid) .pull-row:is(:hover,:focus-within) { border-color:var(--ui-action); background:var(--ui-raised) }
+:is(.history-cards,.history-grid) tbody td { min-width:0; padding:0; border:0 }
+:is(.history-cards,.history-grid) :deep(.reward-icon) { display:block; margin:0; border:0; border-radius:0; background:none; object-fit:contain; object-position:center }
+:is(.history-cards,.history-grid) .pull-rarity[data-rank="5"] { color:var(--ui-rarity-five) }
+:is(.history-cards,.history-grid) .pull-rarity[data-rank="4"] { color:var(--ui-rarity-four) }
+:is(.history-cards,.history-grid) .pull-rarity[data-rank="3"] { color:var(--ui-rarity-three) }
+:is(.history-cards,.history-grid) .timeline-timing :deep(.timing-badge) { white-space:normal; padding:2px 5px }
+:is(.history-cards,.history-grid) thead,
+.history-grid .empty-pull-field,
+.history-cards .empty-pull-field:not(.pull-timing),
+.pool-page:not(.more-data) .history-grid :is(.pull-timing,.pull-banner,.pull-date,.timeline-target) {
+  position:absolute;
+  inline-size:1px;
+  block-size:1px;
+  padding:0;
+  overflow:hidden;
+  clip-path:inset(50%);
+}
+
+.history-cards { --card-min:21rem; --card-art:96px; --card-inset:12px }
+.history-compact .history-cards { --card-min:19rem; --card-art:72px; --card-inset:9px }
+.history-cards tbody {
+  /* Keep the same column size on a short page and on the last row. */
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--card-min)),1fr));
+  gap:clamp(8px,1cqi,14px);
+}
+.history-cards tbody tr {
+  position:relative;
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto;
+  grid-template-rows:repeat(4,auto);
+  align-content:center;
+  align-items:center;
+  padding:var(--card-inset);
+  border-radius:10px;
+  font-size:.9rem;
+  line-height:1.35;
+  container:pull-card / inline-size;
+}
+.history-cards .pull-reward {
+  display:grid;
+  grid-area:1 / 1 / -1 / -1;
+  grid-template-columns:subgrid;
+  grid-template-rows:subgrid;
+  align-items:center;
+  pointer-events:none;
+}
+.history-cards .reward-cell { display:contents }
+.history-cards .reward-cell :deep(.reward-icon) {
+  grid-area:1 / 1 / -1 / 2;
+  inline-size:min(var(--card-art),29cqi);
+  block-size:auto;
+  aspect-ratio:1;
+  margin-inline-end:.75rem;
+}
+.history-cards .reward-cell :deep(.reward-icon--weapon) {
+  inline-size:min(calc(1.65 * var(--card-art)),32cqi);
+  aspect-ratio:2 / 1;
+}
+.history-cards .reward-text { grid-area:1 / 2 / 2 / 3; pointer-events:auto }
+.history-cards .reward-actions { gap:.25rem; font-size:1.08em }
+.history-cards .reward-actions .copy-name { flex:none }
+.history-cards .result-banner { color:var(--ui-muted); font-size:.9em; overflow-wrap:anywhere }
+.history-cards .result-banner::before { content:'·'; margin-inline-end:.5rem }
+.history-cards .reward-details { min-block-size:1.6rem; gap:.3rem }
+.history-cards .reward-details .pull-chevron { margin:0 .2em 0 0 }
+.history-cards .copy-name { padding:4px; min-block-size:1.5rem }
+.history-cards .pull-date {
+  grid-area:1 / 3;
+  align-self:start;
+  padding:.25rem 0 0 .5rem;
+  font-size:.9em;
+  color:var(--ui-muted);
+  text-align:end;
+}
+.history-cards :is(.pull-timing,.pull-rarity,.pull-category) { grid-area:2 / 2 / 3 / -1; margin-block-start:.3rem }
+.history-cards .outcome-column { grid-area:3 / 2 / 4 / -1 }
+.history-cards .timeline-outcome { align-items:center; gap:0 .5rem; flex-wrap:wrap }
+.history-cards .timeline-outcome:not(:empty) { margin-block-start:.25rem }
+.history-cards .timeline-outcome .text-link { min-block-size:1.5rem; padding:0 .15rem }
+.history-cards .card-context { grid-area:4 / 2 / 5 / -1; font-size:.9em; color:var(--ui-muted) }
+.card-context-line { display:flex; flex-wrap:wrap; align-items:baseline; gap:.15em .85em; margin-block-start:.3rem; overflow-wrap:anywhere }
+.card-caption { margin-inline-end:.2em }
+.card-identifiers { justify-content:space-between; font-variant-numeric:tabular-nums }
+/* The available text width depends on the art. Move the bar below the count
+   when needed, but keep its scale consistent across all cards in the row. */
+.history-cards .pull-timing { container:card-timing / inline-size }
+.history-cards .timeline-timing {
+  display:grid;
+  grid-template-columns:minmax(5.5em,max-content) auto minmax(0,1fr);
+  align-items:center;
+  gap:.25rem .5rem;
+}
+.history-cards .timeline-timing :deep(.timing-count) { display:contents }
+.history-cards .timeline-timing :deep(.timing-track) {
+  inline-size:calc(var(--pull-cap) * 2px);
+  block-size:5px;
+  border:0;
+  background:color-mix(in srgb,currentColor 18%,var(--ui-input));
+}
+.history-cards .timeline-timing :deep(.timing-badge) {
+  justify-self:start;
+  min-width:0;
+  padding:0;
+  background:none;
+  font-size:.92em;
+  line-height:1.35;
+  overflow-wrap:anywhere;
+}
+.history-cards .timeline-timing :deep(.timing-dot) { display:none }
+.history-cards .timeline-timing:not(:has(.timing-track)) { grid-template-columns:auto minmax(0,1fr) }
+@container card-timing (max-width:20rem) {
+  .history-cards .timeline-timing { grid-template-columns:auto minmax(0,1fr); justify-content:start }
+  .history-cards .timeline-timing :deep(.timing-track) { grid-area:2 / 1 / 3 / -1; margin-block-end:.15rem }
+}
+/* A 70-pull track has room to sit beside the count a little earlier. */
+@container card-timing (min-width:17.7rem) and (max-width:20rem) {
+  .history-cards .timeline-timing:has([data-cap="70"]) { grid-template-columns:minmax(5.2em,max-content) auto minmax(0,1fr); column-gap:.35rem }
+  .history-cards .timeline-timing :deep(.timing-track[data-cap="70"]) { grid-area:auto; margin:0 }
+}
+/* Give long banner and target names the space under a wide illustration.
+   In Detailed, the time and ID can use the rest of that same line. */
+.history-cards tr:has(.reward-icon--weapon) .reward-cell :deep(.reward-icon),
+.more-data .history-cards tr:has(.card-banner) .reward-cell :deep(.reward-icon) { grid-row-end:4 }
+.history-cards tr:has(.reward-icon--weapon) .card-context,
+.more-data .history-cards .card-context:has(.card-banner) {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  column-gap:.9rem;
+  grid-column-start:1;
+}
+.history-cards .card-identifiers { flex:1 1 auto; column-gap:.75rem }
+.history-cards .card-identifiers span { white-space:nowrap }
+@container pull-card (max-width:22rem) {
+  .pool-page .history-cards tr:has(.reward-icon--weapon) .reward-cell :deep(.reward-icon--weapon) { grid-row-end:3; inline-size:30cqi }
+  .history-cards tr:has(.reward-icon--weapon) .outcome-column { grid-column-start:1 }
+  .history-cards tr:has(.reward-icon--weapon) .timeline-outcome { margin-block-start:.45rem }
+}
+@container pull-card (max-width:19rem) {
+  .history-cards .timeline-timing :deep(.timing-track) { inline-size:calc(var(--pull-cap) * 1.5px) }
+  .history-cards .reward-cell :deep(.reward-icon) { margin-inline-end:.5rem }
+}
+@container pull-card (max-width:16rem) {
+  .history-cards .reward-text { grid-column:2 / -1 }
+  .history-cards .pull-date { grid-area:5 / 2 / 6 / -1; text-align:start; padding-inline:0 }
+}
+
+.history-grid tbody {
+  /* Leave room for short result labels even when a very small portrait is chosen. */
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,max(5.25rem,calc(var(--history-portrait-size) + 12px))),1fr));
+  gap:8px;
+}
+.history-compact .history-grid tbody { gap:4px }
+.history-grid tbody tr {
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  padding:4px;
+  border-radius:7px;
+  font-size:.78rem;
+  line-height:1.25;
+  text-align:center;
+}
+.history-grid tbody td { text-align:center }
+.history-grid .pull-reward { order:-2 }
+.history-grid .outcome-column { order:-1 }
+.history-grid :is(.reward-cell,.reward-actions) { display:block }
+.history-portrait { display:grid; justify-items:center; gap:2px; width:100%; min-width:0; padding:0; border-radius:5px; color:var(--ui-text) }
+button.history-portrait { cursor:pointer }
+.history-portrait-art {
+  position:relative;
+  display:grid;
+  place-items:center;
+  inline-size:var(--history-portrait-size);
+  max-inline-size:100%;
+  aspect-ratio:1;
+}
+.history-portrait-art:has(.reward-icon--weapon) { aspect-ratio:2 / 1 }
+.history-portrait-art :deep(.reward-icon) { position:absolute; inset:0; inline-size:100%; block-size:100% }
+/* Mixed pages keep names on the same baseline. Equipment-only pages use the wider crop. */
+.history-grid tbody:has(.reward-icon--doll) .history-portrait-art:has(.reward-icon--weapon) {
+  min-block-size:calc(var(--history-portrait-size) - var(--count-space, 0px));
+}
+.history-portrait-fallback { max-inline-size:100%; overflow-wrap:anywhere; padding:2px; font-weight:650 }
+.history-portrait-art:not(:has(.reward-icon)) { inline-size:100%; aspect-ratio:auto; grid-template-columns:minmax(0,1fr); gap:2px }
+.history-portrait-art:has(.reward-icon) .history-portrait-fallback { display:none }
+.history-portrait-art :deep(.timing-tile-count) { padding:1px 4px; border-radius:4px }
+.history-portrait-art:has(.reward-icon) :deep(.timing-tile-count) { position:absolute; inset:auto 0 0 auto }
+/* Keep the number clear of narrow, full-width illustrations, even at 40 px. */
+.history-portrait-art:has(.reward-icon--weapon):has(.timing-tile-count) { --count-space:1.5em; margin-block-end:var(--count-space) }
+.history-portrait-art:has(.reward-icon--weapon) :deep(.timing-tile-count) { inset-block-end:calc(-1 * var(--count-space)) }
+.history-portrait-name { display:block; max-inline-size:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.history-portrait:not(:has(.reward-icon)) .history-portrait-name { display:none }
+:global(.el-popper.history-portrait-hint) { max-width:min(19rem,85vw); overflow-wrap:anywhere; font-size:.85rem }
+.history-grid :is(.timeline-outcome,.timeline-timing) { justify-content:center; gap:.15rem .35rem }
+.history-grid .timeline-outcome button { min-height:1.4rem; white-space:normal }
+.history-grid .copy-name { display:inline-grid; place-items:center; min-height:1.5rem; padding:2px 4px }
+/* Detailed tiles reserve room for metadata without scaling the chosen art. */
+.more-data .history-grid tbody {
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,max(10rem,calc(var(--history-portrait-size) + 20px))),1fr));
+  gap:10px;
+}
+.more-data .history-grid tbody tr { gap:.26rem; padding:8px; font-size:.875rem; line-height:1.35; border-radius:10px }
+.more-data.history-compact .history-grid tbody { gap:6px }
+.more-data.history-compact .history-grid tbody tr { padding:6px; gap:2px }
+.more-data .history-grid .reward-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:.2rem .3rem }
+.more-data .history-grid .history-portrait { flex:0 0 100%; min-height:1.6rem }
+.more-data .history-grid .history-portrait-name { min-width:0; font-size:.925rem; line-height:1.25; white-space:normal; overflow-wrap:anywhere; font-weight:650; color:var(--ui-text) }
+.more-data .history-grid .reward-actions:has(.copy-name) :is(.history-portrait-name,.grid-id) { max-inline-size:calc(100% - 2rem) }
+.more-data .history-grid .history-portrait:not(:has(.reward-icon)) ~ .history-portrait-name { display:none }
+.more-data .history-grid .reward-actions:has(.history-portrait-name):not(:has(.reward-icon)) .history-portrait { flex:0 1 auto; width:auto; max-inline-size:calc(100% - 2rem) }
+.more-data .history-grid .copy-name { inline-size:1.65rem; block-size:1.65rem }
+.more-data .history-grid .timeline-target { margin-top:.2rem }
+.more-data .history-grid .timeline-outcome { align-items:center; gap:0 .45rem }
+.more-data .history-grid .pull-banner,.more-data .history-grid .detail-note,.more-data .history-grid .pull-date { color:var(--ui-muted); font-size:.81rem; line-height:1.35 }
+.more-data .history-grid .pull-date { margin-top:auto; border-top:1px solid var(--ui-border); padding-top:.35rem; display:flex; flex-wrap:wrap; justify-content:center; gap:.08rem .4rem }
+.more-data .history-grid .grid-id { font-size:.76rem }
+.more-data .history-grid .pull-date .grid-id { flex-basis:100% }
+.more-data .history-grid .grid-time { white-space:nowrap }
+.history-grid .timeline-timing :deep(.timing-count) { justify-items:center }
+/* On narrow lists give the reward and date space even with CJK text or long names. */
+@container pool-page (max-width:52rem) {
+  .history-list :is(th,td) { padding-inline:.5rem }
+  .history-list .reward-cell { min-width:7.5rem }
+  .history-list .pull-date { min-inline-size:6.5rem }
+  .history-list .pull-timing { min-inline-size:7rem }
+  .history-list .pull-banner { min-inline-size:5.5rem }
+  .history-list .outcome-column { min-inline-size:6rem }
+}

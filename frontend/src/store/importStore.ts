@@ -1,11 +1,19 @@
 import {defineStore} from 'pinia'
 import {computed, ref, watch} from 'vue'
-import {PrepareImport, PrepareNewAccountImport} from '../../wailsjs/go/handler/App'
+import {DismissImportReceipt, GetImportPullPage, PrepareImport, PrepareNewAccountImport, StopCaptureOS} from '../../wailsjs/go/handler/App'
 import type {handler} from '../../wailsjs/go/models'
+import {useUserStore} from './userStore'
+
+function releaseReceipt(ticket: string) {
+  if (ticket) void DismissImportReceipt(ticket).catch(() => undefined)
+}
 
 export const useImportStore = defineStore('import', () => {
+  const users = useUserStore()
   const visible = ref(false)
   const busy = ref(false)
+  const cancelling = ref(false)
+  const cancelled = ref(false)
   const captureLocked = ref(false)
   const captured = ref(false)
   const connectionReady = ref(false)
@@ -19,10 +27,67 @@ export const useImportStore = defineStore('import', () => {
   const reviewError = ref('')
   const refreshError = ref('')
   const result = ref('')
-  const lastSync = ref('')
-  const lastResult = ref('')
-  const lastImportEmpty = ref(false)
   const successVisible = ref(false)
+  const importSuccess = ref<handler.ImportSuccessResult | null>(null)
+  const newPullsExpanded = ref(false)
+  const newPullPage = ref<(Pick<handler.ImportPullPage, 'Rows' | 'HasMore'> & {index: number}) | null>(null)
+  const newPullsLoading = ref(false)
+  const failedPage = ref<number | null>(null)
+  let pageRevision = 0
+
+  function clearNewPulls() {
+    pageRevision++
+    newPullPage.value = null
+    newPullsLoading.value = false
+    failedPage.value = null
+  }
+
+  function dismissSuccess() {
+    const ticket = importSuccess.value?.Receipt
+    importSuccess.value = null
+    successVisible.value = false
+    newPullsExpanded.value = false
+    clearNewPulls()
+    result.value = ''
+    refreshError.value = ''
+    if (ticket) releaseReceipt(ticket)
+  }
+
+  function showSuccess(success: handler.ImportSuccessResult, accountId: number | undefined) {
+    if (!visible.value || users.userId !== accountId) {
+      releaseReceipt(success.Receipt)
+      dismissSuccess()
+      return
+    }
+    importSuccess.value = success
+    successVisible.value = true
+  }
+
+  async function loadNewPulls(page: number) {
+    const ticket = importSuccess.value?.Receipt
+    if (!ticket || !newPullsExpanded.value || newPullsLoading.value) return
+    const request = ++pageRevision
+    failedPage.value = null
+    newPullsLoading.value = true
+    try {
+      const data = await GetImportPullPage(ticket, page)
+      if (request === pageRevision) newPullPage.value = {...data, index: page}
+    } catch {
+      if (request === pageRevision) failedPage.value = page
+    } finally {
+      if (request === pageRevision) newPullsLoading.value = false
+    }
+  }
+
+  function toggleNewPulls() {
+    newPullsExpanded.value = !newPullsExpanded.value
+    if (newPullsExpanded.value) void loadNewPulls(0)
+    else clearNewPulls()
+  }
+
+  watch(() => users.userId, () => {
+    if (successVisible.value) dismissSuccess()
+  }, {flush: 'sync'})
   const preview = ref<handler.ImportPreview | null>(null)
   const confirming = ref(false)
   const preparing = ref(false)
@@ -40,7 +105,10 @@ export const useImportStore = defineStore('import', () => {
   }
 
   watch(visible, open => {
-    if (!open) dismissReview()
+    if (!open) {
+      dismissReview()
+      dismissSuccess()
+    }
   }, {flush: 'sync'})
 
   function reconnect() {
@@ -80,17 +148,16 @@ export const useImportStore = defineStore('import', () => {
   }
 
   async function openUpdate(hasSavedHistory: boolean, accountId = 0, intent: 'update' | 'add-account' = 'update') {
-    if (visible.value || preparing.value) return
+    if (visible.value || reviewBlocked.value) return
     const addingAccount = intent === 'add-account'
     selectedAccountId.value = accountId
     newAccount.value = addingAccount || !hasSavedHistory
     visible.value = true
-    if (!addingAccount && setupReason.value === 'rejected') return
+    cancelled.value = false
     reconnecting.value = false
-    successVisible.value = false
     entries.value = []
-    if (addingAccount || (!hasSavedHistory && !captured.value)) {
-      requireConnection('')
+    if (addingAccount || !captured.value) {
+      requireConnection(addingAccount ? '' : setupReason.value)
       return
     }
     await prepareReview(hasSavedHistory)
@@ -128,7 +195,7 @@ export const useImportStore = defineStore('import', () => {
     }
   }
 
-  const verbose = ref(localStorage.getItem('verboseImport') !== 'false')
+  const verbose = ref(false)
   const entries = ref<{stage: string, pool: number, page: number, count: number, time: string}[]>([])
   const currentProgress = computed(() => entries.value[entries.value.length - 1])
   const hasImportProgress = ref(false)
@@ -152,34 +219,63 @@ export const useImportStore = defineStore('import', () => {
     if (!confirming.value || !canConfirm.value || !preview.value?.Connected || !acknowledged.value || busy.value || captureLocked.value) return
     const account = preview.value
     busy.value = true
+    cancelled.value = false
+    cancelling.value = false
     dismissReview()
     error.value = ''
-    refreshError.value = ''
-    result.value = ''
+    dismissSuccess()
     hasImportProgress.value = false
     visible.value = true
     return account
   }
 
-  function failImport(err: unknown) {
-    if (err === 'IMPORT_CREDENTIALS_REJECTED') requireConnection('rejected')
-    else if (err === 'IMPORT_REVIEW_CHANGED') {
-      dismissReview()
-      reviewError.value = err
+  let cancelRequest: Promise<void> | undefined
+  async function cancelImport() {
+    if (!busy.value || result.value || cancelling.value) return
+    cancelling.value = true
+    cancelRequest = StopCaptureOS()
+    try {
+      await cancelRequest
+    } catch (err) {
+      error.value = String(err)
+      cancelling.value = false
+    } finally {
+      cancelRequest = undefined
     }
-    else error.value = String(err)
-    addProgress({Stage: 'failed'})
+  }
+
+  async function failImport(err: unknown) {
+    const wasCancelling = cancelling.value
+    await cancelRequest?.catch(() => undefined)
+    cancelling.value = false
+    requireConnection(err === 'IMPORT_CREDENTIALS_REJECTED' ? 'rejected' : '')
+    if (err === 'IMPORT_CANCELLED' || (wasCancelling && err === 'IMPORT_REVIEW_CHANGED')) {
+      cancelled.value = true
+    } else {
+      if (err === 'IMPORT_REVIEW_CHANGED') reviewError.value = err
+      else if (err !== 'IMPORT_CREDENTIALS_REJECTED') error.value = String(err)
+      addProgress({Stage: 'failed'})
+    }
     busy.value = false
+  }
+
+  async function finishImport() {
+    await cancelRequest?.catch(() => undefined)
+    cancelling.value = false
+    newAccount.value = false
+    error.value = ''
+    captureReady()
   }
 
   function setVerbose(value: boolean) {
     verbose.value = value
-    localStorage.setItem('verboseImport', String(value))
   }
 
   return {
-    visible, busy, captureLocked, captured, webshopReady, gameReady, error, reviewError, refreshError,
-    result, lastSync, lastResult, lastImportEmpty, successVisible, preview, confirming, preparing, acknowledged,
+    visible, busy, cancelling, cancelled, cancelImport, finishImport, captureLocked, captured, webshopReady, gameReady, error, reviewError, refreshError,
+    result, successVisible, importSuccess, showSuccess, dismissSuccess,
+    newPullsExpanded, newPullPage, newPullsLoading, failedPage, toggleNewPulls, loadNewPulls,
+    preview, confirming, preparing, acknowledged,
     connectionReady, reconnecting, newAccount, selectedAccountId, setupReason, openUpdate, reconnect, captureReady, forgetConnection,
     selectExistingAccount, canConfirm, reviewBlocked, prepareReview, dismissReview, beginImport, failImport,
     verbose, entries, currentProgress, hasImportProgress, addProgress, setVerbose

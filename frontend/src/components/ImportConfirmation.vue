@@ -48,34 +48,37 @@ async function confirm() {
   if (!review || !account) return
   const selectedAtConfirm = users.userId
   const removeAfterImport = security.removeAfterImport
+  let success: Awaited<ReturnType<typeof ConfirmImport>>
   try {
-    const result = await ConfirmImport(review.Ticket, account.UID)
+    success = await ConfirmImport(review.Ticket, account.UID)
     users.historyCheckCommitted()
-    const count = (result.DiffList || []).reduce((sum, diff) => sum + diff.Count, 0)
-    flow.result = t(count === 0 ? 'guide.noNewRecords' : 'guide.imported', {count, server: t('server.' + account.Server), uid: account.UID})
-    flow.lastResult = flow.result
-    flow.lastImportEmpty = count === 0
-    flow.lastSync = new Date().toLocaleString()
+    flow.result = t(success.AddedCount === 0 ? 'guide.noNewRecords' : 'guide.imported', {
+      count: success.AddedCount, server: t('server.' + account.Server), uid: account.UID
+    })
   } catch (err) {
-    flow.failImport(err)
+    await flow.failImport(err)
     return
   }
 
+  let confirmedLocalId = Number(account.LocalID) || undefined
+  await flow.finishImport()
   try {
     if (removeAfterImport) await security.remove()
     else await security.refresh()
     await users.updateUserList()
-    if (!account.LocalID && users.userId === selectedAtConfirm) {
+    if (!confirmedLocalId) {
       const user = users.userList.find(item => item.server === account.Server && String(item.uid) === account.UID)
-      if (user) await users.updateUserId(user.id)
+      confirmedLocalId = user?.id
+      if (user && users.userId === selectedAtConfirm && users.userId !== user.id) await users.updateUserId(user.id)
     }
     await pools.updatePoolInfo()
     if (pools.loadError) flow.refreshError = t('guide.loadFailed')
   } catch (err) {
     flow.refreshError = String(err)
   } finally {
+    flow.selectedAccountId = users.userId ?? 0
     flow.busy = false
-    flow.successVisible = true
+    flow.showSuccess(success, confirmedLocalId)
   }
 }
 </script>
@@ -93,7 +96,7 @@ async function confirm() {
             <dd v-else>{{ t('importReview.noneSelected') }}</dd>
           </div>
           <div>
-            <dt>{{ t(flow.preview.ConnectionSource === 'sidecar' ? 'savedConnection.title' : 'importReview.connected') }}</dt>
+            <dt>{{ t('importReview.connected') }}</dt>
             <dd><strong>{{ connected.UID }}</strong> <small>{{ t('server.' + connected.Server) }}</small></dd>
           </div>
         </dl>

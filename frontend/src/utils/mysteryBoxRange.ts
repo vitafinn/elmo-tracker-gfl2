@@ -1,7 +1,7 @@
 export type MysteryBoxPeriod = 'lifetime' | 'month' | 'last30' | 'custom'
 export type MysteryBoxRange = {startInclusive: number; endExclusive: number}
 
-function localDate(value: string) {
+export function localDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return
   const date = new Date(`${value}T00:00:00`)
   const [year, month, day] = value.split('-').map(Number)

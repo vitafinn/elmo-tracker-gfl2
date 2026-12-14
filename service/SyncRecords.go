@@ -20,9 +20,16 @@ type SyncDiff struct {
 }
 
 type SyncResult struct {
-	Server   string
-	Uid      uint64
-	DiffList []SyncDiff
+	Server    string
+	Uid       uint64
+	DiffList  []SyncDiff
+	committed [][]model.Record
+}
+
+// CommittedPulls returns the inserted rows from a reviewed import, grouped by
+// the remote pools fetched. Each row uses its display category.
+func (r *SyncResult) CommittedPulls() [][]model.Record {
+	return r.committed
 }
 
 type ImportProgress struct {
@@ -76,11 +83,23 @@ func syncRecordsContext(ctx context.Context, gameUserInfo *GameUserInfo, expecte
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	poolTypes, err := GetGachaPoolTypeList(gameUserInfo.GameDataDir, string(gameUserInfo.GameServer))
+	dataDir := gameUserInfo.GameDataDir
+	if dataDir == "" && expectedID != nil && *expectedID > 0 {
+		var existing model.User
+		found, err := db.Engine.Context(ctx).ID(*expectedID).Get(&existing)
+		if err != nil {
+			return nil, err
+		}
+		if !found || existing.Uid != gameUserInfo.Uid || existing.GameServer != string(gameUserInfo.GameServer) {
+			return nil, ErrImportAccountChanged
+		}
+		dataDir = existing.GameDataDir
+	}
+	poolTypes, err := GetGachaPoolTypeList(dataDir, string(gameUserInfo.GameServer))
 	if err != nil {
 		return nil, errors.New("failed to get gacha pool types")
 	}
-	poolMap, _, _ := GetGachaPoolMap(gameUserInfo.GameDataDir, string(gameUserInfo.GameServer))
+	poolMap, _, _ := GetGachaPoolMap(dataDir, string(gameUserInfo.GameServer))
 	client, err := request.NewHttpClient()
 	if err != nil {
 		return nil, errors.New("failed to initialize the history client")
@@ -139,8 +158,13 @@ func syncAccountHistory(ctx context.Context, engine *xorm.Engine, user model.Use
 	result := &SyncResult{Server: user.GameServer, Uid: user.Uid}
 	for i, pool := range staged {
 		counts := make(map[int64]int)
-		for _, record := range committed[i] {
-			counts[DisplayPoolType(record.PoolType, record.PoolId, poolMap)]++
+		for j := range committed[i] {
+			record := &committed[i][j]
+			category := DisplayPoolType(record.PoolType, record.PoolId, poolMap)
+			counts[category]++
+			if expectedID != nil {
+				record.PoolType = category
+			}
 		}
 		categories := make([]int64, 0, len(counts))
 		for category := range counts {
@@ -151,6 +175,9 @@ func syncAccountHistory(ctx context.Context, engine *xorm.Engine, user model.Use
 			result.DiffList = append(result.DiffList, SyncDiff{PoolType: category, Count: counts[category]})
 		}
 		progress("poolFetched", pool.poolType, pool.pages, len(committed[i]))
+	}
+	if expectedID != nil {
+		result.committed = committed
 	}
 	progress("syncDone", 0, 0, 0)
 	return result, nil
@@ -243,7 +270,7 @@ func commitHistory(ctx context.Context, engine *xorm.Engine, user model.User, ex
 		if len(pool.records) == 0 {
 			continue
 		}
-		added[i], err = insertPoolPulls(tx, user.Id, pool)
+		added[i], err = insertPoolPulls(tx, user.Id, pool, addedCount == 0)
 		if err != nil {
 			return nil, fmt.Errorf("pool %d: %w", pool.poolType, err)
 		}
@@ -274,7 +301,7 @@ func keyForPull(record model.Record) pullKey {
 	return pullKey{record.Timestamp, record.PoolId, record.ItemId}
 }
 
-func insertPoolPulls(tx *xorm.Session, userID int64, pool stagedPool) ([]model.Record, error) {
+func insertPoolPulls(tx *xorm.Session, userID int64, pool stagedPool, firstAddition bool) ([]model.Record, error) {
 	newest := pool.records[0].Timestamp
 	oldest := pool.records[len(pool.records)-1].Timestamp
 	var saved []model.Record
@@ -332,6 +359,11 @@ func insertPoolPulls(tx *xorm.Session, userID int64, pool stagedPool) ([]model.R
 		}
 		record.Id = id
 		lastLocalID[record.Timestamp] = id
+	}
+	if firstAddition {
+		if err := db.ArchiveLegacyBannerTargets(tx, userID); err != nil {
+			return nil, fmt.Errorf("failed to archive legacy banner targets: %w", err)
+		}
 	}
 	for batch := range slices.Chunk(added, insertBatchSize) {
 		count, err := tx.Insert(&batch)

@@ -4,6 +4,7 @@ import (
 	"ElmoBeacon/db"
 	"ElmoBeacon/model"
 	"ElmoBeacon/pb"
+	"ElmoBeacon/service"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -90,9 +91,12 @@ func TestInstalledCharacterHistory(t *testing.T) {
 	}
 }
 
-func newPullTestUser(t *testing.T) (*xorm.Engine, model.User) {
+func newPullTestUser(t testing.TB) (*xorm.Engine, model.User) {
 	t.Helper()
-	engine, err := xorm.NewEngine("sqlite", ":memory:")
+	previousLocation := db.Location
+	db.Location = db.DatabaseLocation{Path: filepath.Join(t.TempDir(), "pulls.db")}
+	t.Cleanup(func() { db.Location = previousLocation })
+	engine, err := xorm.NewEngine("sqlite", db.Location.Path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,6 +200,77 @@ func TestRecordedPullsSearchAndPagination(t *testing.T) {
 	}
 	if _, err := app.GetRecordedPulls(user.Id, 9, "", 1); err == nil {
 		t.Fatal("expected outfit category to be rejected")
+	}
+}
+
+func TestBannerRecordedPullsIsolationAndPagination(t *testing.T) {
+	engine, user := newPullTestUser(t)
+	records := []model.Record{
+		{Id: 52, UserId: user.Id, PoolType: 6, PoolId: 11, ItemId: 9010, Timestamp: 200},
+		{Id: 53, UserId: user.Id, PoolType: 6, PoolId: 252001, ItemId: 9010, Timestamp: 200},
+		{Id: 54, UserId: user.Id + 1, PoolType: 6, PoolId: 10, ItemId: 9010, Timestamp: 200},
+		{Id: 55, UserId: user.Id + 1, PoolType: 6, PoolId: 252001, ItemId: 9010, Timestamp: 200},
+		{Id: 56, UserId: user.Id, PoolType: 7, PoolId: 10, ItemId: 9010, Timestamp: 200},
+		{Id: 57, UserId: user.Id, PoolType: 7, PoolId: 253001, ItemId: 9010, Timestamp: 200},
+		// Keep this unknown reward beyond the first unfiltered page.
+		{Id: 1, UserId: user.Id, PoolType: 6, PoolId: 10, ItemId: 9010, Timestamp: 100},
+	}
+	for id := uint64(2); id <= 51; id++ {
+		records = append(records, model.Record{Id: id, UserId: user.Id, PoolType: 6, PoolId: 10, ItemId: 9999, Timestamp: 100})
+	}
+	if _, err := engine.Insert(&records); err != nil {
+		t.Fatal(err)
+	}
+
+	app := NewApp()
+	first, err := app.GetBannerRecordedPulls(user.Id, 6, 10, "", 0)
+	if err != nil || first.Total != 51 || first.Page != 1 || first.PageSize != 50 || len(first.Records) != 50 {
+		t.Fatalf("first page: %+v, %v", first, err)
+	}
+	for i, row := range first.Records {
+		if row.ID != strconv.Itoa(51-i) || row.BannerID != 10 {
+			t.Fatalf("incorrect banner or newest-first order at %d: %+v", i, row)
+		}
+	}
+	last, err := app.GetBannerRecordedPulls(user.Id, 6, 10, "", 99)
+	if err != nil || last.Total != 51 || last.Page != 2 || len(last.Records) != 1 || last.Records[0].ID != "1" {
+		t.Fatalf("last page: %+v, %v", last, err)
+	}
+
+	for _, test := range []struct {
+		poolType, bannerID int64
+		wantID             string
+	}{
+		{6, 10, "1"},
+		{6, 11, "52"},
+		{service.ReunionDolls, 252001, "53"},
+		{7, 10, "56"},
+		{service.ReunionWeapons, 253001, "57"},
+		{6, 252001, ""},
+		{service.ReunionDolls, 10, ""},
+		{7, 253001, ""},
+		{service.ReunionWeapons, 10, ""},
+		{6, 12, ""},
+	} {
+		got, err := app.GetBannerRecordedPulls(user.Id, test.poolType, test.bannerID, " UNKNOWN #９０１０ ", 2)
+		if err != nil || got.Page != 1 || got.PageSize != 50 || got.Records == nil {
+			t.Fatalf("category %d banner %d: %+v, %v", test.poolType, test.bannerID, got, err)
+		}
+		if test.wantID == "" {
+			if got.Total != 0 || len(got.Records) != 0 {
+				t.Fatalf("category %d banner %d: expected empty page, got %+v", test.poolType, test.bannerID, got)
+			}
+			continue
+		}
+		if got.Total != 1 || len(got.Records) != 1 || got.Records[0].ID != test.wantID || got.Records[0].BannerID != test.bannerID || got.Records[0].Name != "Unknown #9010" {
+			t.Fatalf("category %d banner %d: expected pull %s, got %+v", test.poolType, test.bannerID, test.wantID, got)
+		}
+	}
+
+	for _, test := range []struct{ poolType, bannerID int64 }{{6, 0}, {6, -1}, {3, 10}, {9, 10}, {mysteryBoxPoolType, 10}} {
+		if _, err := app.GetBannerRecordedPulls(user.Id, test.poolType, test.bannerID, "", 1); err == nil {
+			t.Fatalf("accepted invalid category %d or banner %d", test.poolType, test.bannerID)
+		}
 	}
 }
 

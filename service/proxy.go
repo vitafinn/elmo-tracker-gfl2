@@ -7,11 +7,14 @@ import (
 	"encoding/base64"
 	"fmt"
 	"hash/fnv"
+	"io"
+	stdlog "log"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -32,44 +35,39 @@ type SessionConfig struct {
 	UidString          string
 	newAccount         bool
 	completedAt        time.Time
+	verified           bool
 }
 
 var (
 	ActiveSession     SessionConfig
 	sessionMutex      sync.Mutex
 	captureMutex      sync.Mutex
-	tcpListener       *net.Listener
+	proxyLease        *util.ProxyLease
 	mitmServer        *http.Server
+	captureListener   *trackedCaptureListener
 	captureGeneration uint64
 	systemProxyActive bool
 )
 
-func setGoproxyCA() error {
+func loadCaptureCA() (*goproxy.ConnectAction, error) {
 	caCert, err := os.ReadFile("ca.crt")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	caKey, err := os.ReadFile("ca.key")
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	tlsCert, err := tls.X509KeyPair(caCert, caKey)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	tlsCert.Leaf, err = x509.ParseCertificate(tlsCert.Certificate[0])
 	if err != nil {
-		return err
+		return nil, err
 	}
-
-	goproxy.GoproxyCa = tlsCert
-	goproxy.OkConnect = &goproxy.ConnectAction{Action: goproxy.ConnectAccept, TLSConfig: goproxy.TLSConfigFromCA(&tlsCert)}
-	goproxy.MitmConnect = &goproxy.ConnectAction{Action: goproxy.ConnectMitm, TLSConfig: goproxy.TLSConfigFromCA(&tlsCert)}
-	goproxy.HTTPMitmConnect = &goproxy.ConnectAction{Action: goproxy.ConnectHTTPMitm, TLSConfig: goproxy.TLSConfigFromCA(&tlsCert)}
-	goproxy.RejectConnect = &goproxy.ConnectAction{Action: goproxy.ConnectReject, TLSConfig: goproxy.TLSConfigFromCA(&tlsCert)}
-
-	return nil
+	return &goproxy.ConnectAction{Action: goproxy.ConnectMitm, TLSConfig: goproxy.TLSConfigFromCA(&tlsCert)}, nil
 }
 
 func generateHash(emailStr, accessToken string) string {
@@ -97,6 +95,14 @@ func generateHash(emailStr, accessToken string) string {
 func checkAndEmit(ctx context.Context) {
 	if ActiveSession.AccessToken != "" && ActiveSession.FullGachaRecordUrl != "" && ActiveSession.UidString != "" && ActiveSession.completedAt.IsZero() {
 		ActiveSession.completedAt = time.Now()
+		completedAt := ActiveSession.completedAt
+		time.AfterFunc(captureFreshness, func() {
+			sessionMutex.Lock()
+			defer sessionMutex.Unlock()
+			if ActiveSession.completedAt == completedAt {
+				ActiveSession = SessionConfig{}
+			}
+		})
 		log.Info().Msg("All session parameters locked in RAM. Triggering frontend UI.")
 		runtime.EventsEmit(ctx, "captureSuccess")
 	}
@@ -109,36 +115,55 @@ func StartCapture(ctx context.Context, uidMode string, newAccount bool) error {
 		return errors.New("capture engine is already running")
 	}
 
-	sessionMutex.Lock()
 	method := uidMode
 	if method != "webshop" && method != "hash" {
+		uid, err := strconv.ParseUint(uidMode, 10, 64)
+		if err != nil || uid == 0 {
+			return errors.New("invalid game UID")
+		}
 		method = "manual"
 	}
-	captureGeneration++
-	generation := captureGeneration
-	ActiveSession = SessionConfig{IdentitySource: method, newAccount: newAccount}
-	sessionMutex.Unlock()
+	lease, err := util.AcquireProxyLease()
+	if err != nil {
+		return err
+	}
+	transferred := false
+	defer func() {
+		if !transferred {
+			lease.Close()
+		}
+	}()
+	if err := lease.Recover(); err != nil {
+		return err
+	}
 
 	if !util.IsTrustedCA() {
 		return errors.New("review and install the local capture certificate before connecting")
 	}
 
-	if err := setGoproxyCA(); err != nil {
+	mitm, err := loadCaptureCA()
+	if err != nil {
 		return errors.Wrap(err, "failed to load CA for proxy")
 	}
 
-	port := 8899
-	listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return errors.Wrap(err, "failed to start tcp listener")
 	}
 
+	sessionMutex.Lock()
+	captureGeneration++
+	generation := captureGeneration
+	ActiveSession = SessionConfig{IdentitySource: method, newAccount: newAccount}
+	sessionMutex.Unlock()
+
 	proxy := goproxy.NewProxyHttpServer()
+	proxy.Logger = stdlog.New(io.Discard, "", 0)
 	// goproxy's default transport skips verification. Verify real server TLS.
 	proxy.Tr = &http.Transport{Proxy: http.ProxyFromEnvironment, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}}
 	proxy.OnRequest().HandleConnectFunc(func(host string, ctx *goproxy.ProxyCtx) (*goproxy.ConnectAction, string) {
 		if shouldDecryptCaptureHost(host, uidMode) {
-			return goproxy.MitmConnect, host
+			return mitm, host
 		}
 		return goproxy.OkConnect, host // Unrelated HTTPS remains an encrypted tunnel.
 	})
@@ -155,6 +180,10 @@ func StartCapture(ctx context.Context, uidMode string, newAccount bool) error {
 			}
 
 			sessionMutex.Lock()
+			if generation != captureGeneration {
+				sessionMutex.Unlock()
+				return req, nil
+			}
 			currentUid := ActiveSession.UidString
 			currentAccess := ActiveSession.AccessToken
 			sessionMutex.Unlock()
@@ -212,32 +241,31 @@ func StartCapture(ctx context.Context, uidMode string, newAccount bool) error {
 			return req, nil
 		})
 
-	tcpListener = &listener
-	server := &http.Server{Handler: proxy}
+	connections := newCaptureListener(listener)
+	server := &http.Server{Handler: proxy, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second}
 	mitmServer = server
-
+	captureListener = connections
+	proxyLease = lease
+	transferred = true
+	systemProxyActive = true
 	go func() {
-		server.Serve(listener)
+		_ = server.Serve(connections)
 		captureMutex.Lock()
+		defer captureMutex.Unlock()
 		if mitmServer == server {
-			if systemProxyActive {
-				if err := util.DisableSysProxy(); err == nil {
-					systemProxyActive = false
-				}
+			if err := stopCaptureLocked(); err != nil {
+				log.Error().Msg("Could not restore proxy after capture stopped")
 			}
-			tcpListener = nil
-			mitmServer = nil
 		}
-		captureMutex.Unlock()
 	}()
 
-	if err = util.EnableSysProxy(port); err != nil {
-		server.Close()
-		mitmServer = nil
-		tcpListener = nil
-		return errors.Wrap(err, "failed to inject system proxy parameters")
+	if err := lease.Enable(listener); err != nil {
+		// Retain the lease and listener if recovery itself needs to be retried.
+		if recoverErr := stopCaptureLocked(); recoverErr != nil {
+			return recoverErr
+		}
+		return err
 	}
-	systemProxyActive = true
 
 	if uidMode == "webshop" {
 		log.Info().Msg("Proxy running. Launching browser for Webshop authentication...")
@@ -247,6 +275,21 @@ func StartCapture(ctx context.Context, uidMode string, newAccount bool) error {
 	return nil
 }
 
+// FinishImportConnection retains only credentials that completed a successful import.
+func FinishImportConnection(expiry time.Time, verified bool) {
+	sessionMutex.Lock()
+	defer sessionMutex.Unlock()
+	if expiry.IsZero() || ActiveSession.completedAt.Add(captureFreshness) != expiry {
+		return
+	}
+	if verified && activeConnectionComplete() {
+		ActiveSession.verified = true
+		ActiveSession.newAccount = false
+	} else {
+		ActiveSession = SessionConfig{}
+	}
+}
+
 func StopCapture() error {
 	captureMutex.Lock()
 	defer captureMutex.Unlock()
@@ -254,19 +297,36 @@ func StopCapture() error {
 }
 
 func stopCaptureLocked() error {
-	if systemProxyActive {
-		if err := util.DisableSysProxy(); err != nil {
-			return err
-		}
-		systemProxyActive = false
-	}
+	sessionMutex.Lock()
+	ActiveSession = SessionConfig{}
+	captureGeneration++
+	sessionMutex.Unlock()
+	return releaseCaptureProxyLocked()
+}
+
+func finishCaptureLocked() error {
 	sessionMutex.Lock()
 	captureGeneration++
 	sessionMutex.Unlock()
-	if mitmServer != nil {
-		mitmServer.Close()
-		mitmServer = nil
-		tcpListener = nil
+	return releaseCaptureProxyLocked()
+}
+
+func releaseCaptureProxyLocked() error {
+	if proxyLease != nil {
+		if err := proxyLease.Recover(); err != nil {
+			return err
+		}
 	}
+	if mitmServer != nil {
+		_ = mitmServer.Close()
+		_ = captureListener.Close()
+		mitmServer = nil
+		captureListener = nil
+	}
+	if proxyLease != nil {
+		proxyLease.Close()
+		proxyLease = nil
+	}
+	systemProxyActive = false
 	return nil
 }

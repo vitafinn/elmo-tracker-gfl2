@@ -24,9 +24,9 @@ export function milestoneComparison(dolls:Copy[], weapons:Copy[], v:number, r:nu
  if(!row || dolls.length<v+1 || weapons.length<r) return null
  const copies=[...dolls.slice(0,v+1),...weapons.slice(0,r)]
  const cost=copies.reduce((sum,copy)=>sum+(copy.AcquisitionCount || copy.Count),0)
- const unknown=copies.some(copy=>['unknown','incomplete'].includes(copy.CostBasis || ''))
+ const unknown=copies.some(copy=>['bannerUnknown','unknown','incomplete'].includes(copy.CostBasis || ''))
  const reference=copies.some(copy=>![3,4].includes(copy.PoolType) || copy.IsMissing)
- const estimated=copies.some(copy=>['estimatedOutcome','carried'].includes(copy.CostBasis || ''))
+ const estimated=copies.some(copy=>copy.CostBasis === 'carried')
  const rarityEstimated=copies.some(copy=>copy.SequenceEstimated || copy.CostBasis==='unknownRarity')
  const index=row.slice(0,7).findIndex(limit=>cost<=limit)
  const lower=index===-1 ? 99 : index===0 ? 0 : chartPercentiles[index-1]

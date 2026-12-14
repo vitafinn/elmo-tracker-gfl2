@@ -10,10 +10,13 @@ import {computed, onBeforeMount, onMounted, onBeforeUnmount, watch} from "vue";
 import zhCN from 'element-plus/es/locale/lang/zh-cn';
 import zhTW from 'element-plus/es/locale/lang/zh-tw';
 import en from 'element-plus/es/locale/lang/en';
+import ja from 'element-plus/es/locale/lang/ja';
+import ko from 'element-plus/es/locale/lang/ko';
 import {EventsOn} from '../wailsjs/runtime/runtime';
 
 const langStore = useLangStore()
-const controlsLocale = computed(()=>langStore.lang==='zh-CN'?zhCN:langStore.lang==='zh-TW'?zhTW:en)
+const controls = new Map([['zh-CN', zhCN], ['zh-TW', zhTW], ['ja', ja], ['kr', ko]])
+const controlsLocale = computed(() => controls.get(langStore.lang) ?? en)
 const userStore = useUserStore()
 const poolStore = usePoolStore()
 const flow = useImportStore()
@@ -48,12 +51,11 @@ onBeforeUnmount(() => { if (expiryTimer) clearInterval(expiryTimer);stopProgress
 
 <template>
   <el-config-provider :locale="controlsLocale">
-  <div class="h-dvh w-dvw flex flex-col"
-       :style="{ background: `linear-gradient(to bottom, var(--theme-from), var(--theme-to))` }">
-    <AppHeader/>
-    <AppMain/>
-    <AppFooter/>
-  </div>
+    <div class="app-frame">
+      <AppHeader/>
+      <AppMain/>
+      <AppFooter/>
+    </div>
   </el-config-provider>
 </template>
 

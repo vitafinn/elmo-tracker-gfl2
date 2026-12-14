@@ -54,6 +54,14 @@ Go response types change, then use wails build -s to embed the frontend producti
 
 The active banners show their featured doll or weapon when the game tables have its name. Targeted Procurement shares one recorded 80-pull counter across its ordinary limited doll banners. Military Upgrade has a separate shared 70-pull counter for its ordinary limited weapon banners. A recorded 5★ resets its category's counter. The targeted doll guarantee after an off-rate 5★ also carries across ordinary Targeted Procurement banners. A countdown uses the server's listed end time. [GFL2 pity rules](https://gametora.com/gfl2/faq#does-the-pity-carry-over-to-the-next-limited-banner)
 
+### Historical international rotations
+
+Use the full saved ID, category, server and pull date. Prefer an applicable installed banner. `handler/limited_banners.go` retains 12 launch rotations from December 2024 through February 6, 2025. The [original ID list](https://github.com/MatchaCabin/gf2gacha#卡池信息) helped identify the prefix pattern. The [international catalog](https://github.com/Alb11747/GFL2PullTracker/blob/HEAD/backend/banner_rules.json) transcribes [EXILIUM Tracker metadata](https://exilium.xyz/_next/static/chunks/6324-910555260e1a45e7.js). The published data file had SHA-256 `66dbaabc637bd03daf5d1cf5c78e40935bfeadfc2abc5f54ec5ae59c5a6821d8`. All 12 pool, type and featured-item triples were checked against it. Calendar-day windows are matching guards only. The catalog documents US coverage. Using the launch IDs on other supported international servers assumes the same regional ID convention as the current tables. No automatic prefix stripping or China fallback.
+
+`handler/limited_archive.go` preserves 184 later rotations for offline history. The six installed regional GachaData tables agreed on IDs, categories and featured items. Start and end times use the observed offsets from the intl table. Neither archive adds banners to the active lineup or changes a stored pull. Recheck the dates and region if updating these facts.
+
+For ordinary limited pools, count chance wins and losses separately. Exclude guaranteed hits and unresolved outcomes. A featured result immediately after an unknown reset restores the next known chance state. Doll guarantees carry across rotations. Weapon results use the banner and period. The ordinary calculation starts at chance, as in earlier builds. The Standard selector has separate rules. Featured spending includes every saved pull and uses a range when some 5★ results could be featured. Only report a numeric cost when at least one featured copy is confirmed.
+
 ## Mystery Box
 
 Mystery Box starts with a collapsed summary of recorded doll copies. It uses the
@@ -88,13 +96,21 @@ historical seasons and paginates the full access list in groups of 50.
 
 ## Five-star timing indicators
 
-Result cards and copy details distinguish rarity timing from target outcomes. The
-indicator uses an explicitly approximate linear soft-pity model: base 0.006 through
-58 pulls, increasing linearly to 1 at 80 for standard/doll categories; base 0.007
-through 50, increasing to 1 at 70 for weapon categories. CDF(n) = 1 - product(1-p(k)).
-Only known ordinary categories 1/3/4/6/7/-6/-7 are rated. Invalid counts and special
-or future types remain unrated. These are modeled probabilities, not account
-percentiles or verified server per-pull rates. Imported sequences may be incomplete.
+The 5★ history bar shows the recorded sequence length divided by the pull limit.
+A 40-pull sequence on Standard fills half the bar, regardless of whether the reward
+was a doll or a weapon. The bar excludes the cost of an earlier loss. Uncertain
+sequences, invalid counts and unsupported categories get no bar.
+
+The timing label uses an approximate linear soft-pity model.
+
+| Pool types | Base chance per pull | Last pull at base chance | Guaranteed 5★ by pull |
+| --- | --- | --- | --- |
+| Standard (1), doll banners (3, 6, −6) | 0.6% | 58 | 80 |
+| Military Upgrade (4), Custom and Reunion weapons (7, −7) | 0.7% | 50 | 70 |
+
+The model increases the chance linearly after the last base-rate pull. For a
+sequence of n pulls, CDF(n) = 1 − product(1 − p(k)) for k from 1 to n. The
+exact server rates are unverified. Imported sequences may be incomplete.
 
 Early is CDF <= 25%; typical <= 75%; late <= 90%; very late > 90%. Labels accompany
 colors. Target wins, losses, and guarantees remain separate. A cumulative target
@@ -117,8 +133,7 @@ ID's appearance. Existing historical fallbacks remain in service/PoolCategory.go
 
 Character details now retain both the five-star sequence count and an acquisition
 cost that can include the immediately preceding loss. Normal limited categories
-link a preceding non-featured result to the next featured result; verified metadata,
-inferred outcomes, and cross-banner carried guarantees have distinct labels.
+link a verified preceding loss to a verified featured reward. Doll guarantees can carry across rotations. Weapon links require the same banner period, including when an ID is reused. If either banner outcome is unresolved, show the pulls to the copy without adding a loss.
 Custom/Reunion require an identified loss followed by a guaranteed result in the
 same banner. Attribution to the same target is explicitly estimated because target
 switches are unavailable. Unknown results are never silently counted as losses.
@@ -136,7 +151,7 @@ Character details read GunData field 24 for the corresponding weapon, validate b
 
 The one-weapon total adds the earliest imported weapon acquisition (including its linked preceding loss) to the doll acquisition total. The V0–V6 selector can include this first weapon once. V6R6 appears only with at least seven doll and six weapon records, sums exactly the first seven and first six acquisition costs, and excludes excess copies. These are recorded costs, not live inventory or upgrade levels; existing attribution caveats apply. No raw pull records are changed.
 
-Slate is the default color scheme. Settings preserves an existing palette choice and offers Slate, Graphite & Jade, and Deep contrast.
+Elmo is the default palette. A saved Slate preference upgrades to Midnight. Other choices are Jade, Amethyst, Rosewood, Graphite, Porcelain and High Contrast. Active edges stay green. Timers progress from neutral to blue, gold, orange, coral and red at seven days, three days, one day, six hours and one hour. The final second is inclusive.
 
 Cost labels now distinguish loss-inclusive acquisition totals from individual five-star sequence lengths. The highest acquisition cost exposes the two sequences and its attribution caveat. VxR1 uses the first x+1 doll copies (capped at seven) plus the first weapon copy, not all excess copies. Both Simplified and Traditional Chinese include the new application messages; a key/parameter coverage test checks them against English.
 

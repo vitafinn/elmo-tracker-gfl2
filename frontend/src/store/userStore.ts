@@ -1,9 +1,8 @@
 import {defineStore} from "pinia";
 import {ref} from "vue";
-import {model} from "../../wailsjs/go/models.ts";
 import {GetSetting, GetUserList, SetSetting} from "../../wailsjs/go/handler/App";
 import {NotifyError} from "../utils/notify.ts";
-import User = model.User;
+type User = Awaited<ReturnType<typeof GetUserList>>[number]
 
 const getSettingUserId = async () => {
     let settingUserId = 0

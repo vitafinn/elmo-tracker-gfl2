@@ -65,6 +65,31 @@ func TestGachaLayouts(t *testing.T) {
 	}
 }
 
+func TestLegacyBareFeaturedID(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		typ    uint64
+		fields map[protowire.Number]string
+		want   map[int64]struct{}
+	}{
+		{"doll", 3, map[protowire.Number]string{21: "5:1039:1015", 29: "1039"}, map[int64]struct{}{1039: {}}},
+		{"weapon", 4, map[protowire.Number]string{21: "4:1009", 22: "5:10393:11016", 28: "10393"}, map[int64]struct{}{10393: {}}},
+		{"already featured", 3, map[protowire.Number]string{21: "5:1039:1015", 28: "5:10393", 29: "1039"}, map[int64]struct{}{10393: {}}},
+		{"current layout", 3, map[protowire.Number]string{21: "5:0.0189", 22: "5:1039", 29: "1039"}, map[int64]struct{}{}},
+		{"lower rank", 4, map[protowire.Number]string{21: "4:1009", 22: "4:10393", 28: "10393"}, map[int64]struct{}{}},
+		{"wrong roster", 3, map[protowire.Number]string{21: "5:1015", 22: "5:1039", 29: "1039"}, map[int64]struct{}{}},
+		{"roster only", 4, map[protowire.Number]string{21: "4:1009", 22: "5:10393"}, map[int64]struct{}{}},
+		{"selector", 6, map[protowire.Number]string{21: "5:1039", 29: "1039"}, map[int64]struct{}{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pools, _, err := parseGachaPools(gachaFixture(tc.typ, tc.fields))
+			if got := pools[100].UpItem; err != nil || !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("featured items = %v, want %v (error: %v)", got, tc.want, err)
+			}
+		})
+	}
+}
+
 func TestGachaBannerMetadata(t *testing.T) {
 	langID := func(id uint64) string {
 		return string(protowire.AppendVarint(protowire.AppendTag(nil, 1, protowire.VarintType), id))

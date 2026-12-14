@@ -1,4 +1,4 @@
-import {ref, watch, type Ref} from 'vue'
+import {ref, shallowRef, watch, type Ref} from 'vue'
 
 // Match spelling, not UI language. Names come from the installed game tables.
 const normalize = (text: string) => text.normalize('NFKC').toLowerCase()
@@ -10,12 +10,10 @@ export function matchesRecord(query: string, name: string, aliases?: string[] | 
 }
 
 type RecordedPullScope = {userId: number; poolType: number; locale: string}
-type FetchRecordedPulls = typeof import('../../wailsjs/go/handler/App').GetRecordedPulls
-
-export function useRecordedPulls(scope: Readonly<Ref<RecordedPullScope | undefined>>, fetchPage: FetchRecordedPulls) {
+export function useRecordedPulls<T>(scope: Readonly<Ref<RecordedPullScope | undefined>>, fetchPage: (userId: number, poolType: number, query: string, page: number) => Promise<T>) {
   const query = ref('')
   const page = ref(1)
-  const result = ref<Awaited<ReturnType<FetchRecordedPulls>>>()
+  const result = shallowRef<T>()
   const state = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
   const retryCount = ref(0)
   const retry = () => { retryCount.value++ }

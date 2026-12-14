@@ -44,9 +44,15 @@ const compiled = transpile(compileScript(descriptor, {id: 'release-test', inline
 const loadComponent = new Function('Vue', 'bindings', 'helpers', 'repository', compiled
   .replace(/^import (\{[^}]+\}) from ['"]vue['"];?$/gm, (_, names) => `const ${names.replace(/ as /g, ': ')} = Vue`)
   .replace(/^import (\{[^}]+\}) from ['"].*wailsjs\/[^'"]+['"];?$/gm, 'const $1 = bindings')
-  .replace(/^import (\{[^}]+\}) from ['"]\.\.\/utils\/releaseVersion['"];?$/gm, 'const $1 = helpers')
-  .replace('import.meta.env.VITE_REPOSITORY_URL', 'repository')
   .replace('export default', 'return'))
+
+const loadReleaseStatus = new Function('Vue', 'bindings', 'helpers', 'repository',
+  transpile(read('../src/utils/useReleaseStatus.ts'))
+    .replace(/^import (\{[^}]+\}) from ['"]vue['"];?$/gm, 'const $1 = Vue')
+    .replace(/^import (\{[^}]+\}) from ['"].*wailsjs\/[^'"]+['"];?$/gm, 'const $1 = bindings')
+    .replace(/^import (\{[^}]+\}) from ['"]\.\/releaseVersion['"];?$/gm, 'const $1 = helpers')
+    .replace('import.meta.env.VITE_REPOSITORY_URL', 'repository')
+    .replace('export function', 'return function'))
 
 function mountVersion({configured = repository, installed = '0.2.9', check}) {
   const nodes = []
@@ -67,11 +73,19 @@ function mountVersion({configured = repository, installed = '0.2.9', check}) {
     parentNode: node => node.parent,
     nextSibling: () => null
   })
-  const app = renderer.createApp(loadComponent(Vue, {
+  const bindings = {
     GetVersion: async () => installed,
     GetLatestVersion: check,
     BrowserOpenURL: url => opened.push(url)
-  }, helpers, configured))
+  }
+  const useReleaseStatus = loadReleaseStatus(Vue, bindings, helpers, configured)
+  const component = loadComponent(Vue, bindings)
+  const app = renderer.createApp({
+    setup() {
+      const {version, update, releases} = useReleaseStatus()
+      return () => Vue.h(component, {version: version.value, update: update.value, releases})
+    }
+  })
   app.config.globalProperties.$t = (key, values = {}) => messages.release[key.split('.')[1]]
     .replace('{version}', values.version)
   app.mount({})
@@ -80,7 +94,7 @@ function mountVersion({configured = repository, installed = '0.2.9', check}) {
 
 const settle = () => new Promise(resolve => setImmediate(resolve))
 
-test('header offers Releases while checking, then promotes the same button for a newer stable release', async () => {
+test('About offers Releases while checking, then promotes the same button for a newer stable release', async () => {
   let checks = 0
   let release
   const {nodes, opened} = mountVersion({check: () => {

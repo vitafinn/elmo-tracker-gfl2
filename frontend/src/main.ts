@@ -14,6 +14,20 @@ import en from './i18n/en';
 import ja from './i18n/ja';
 import kr from './i18n/kr.ts';
 import {savedConnectionMessages} from './i18n/savedConnection';
+import {workspaceMessages} from './i18n/workspace';
+import {pullReviewMessages} from './i18n/pullReview';
+import {filteredHistoryMessages} from './i18n/filteredHistory';
+import {pullDistributionMessages} from './i18n/pullDistribution';
+import {historyLayoutMessages} from './i18n/historyLayout';
+
+function historyMessages(locale: keyof typeof filteredHistoryMessages) {
+    return {
+        ...pullReviewMessages[locale],
+        ...filteredHistoryMessages[locale],
+        ...pullDistributionMessages[locale],
+        ...historyLayoutMessages[locale],
+    }
+}
 
 const pinia = createPinia()
 
@@ -22,11 +36,11 @@ const i18n = createI18n({
     locale: 'en',
     fallbackLocale: 'en',
     messages: {
-        "zh-CN": {...zhCN, savedConnection: savedConnectionMessages['zh-CN']},
-        "zh-TW": {...zhTW, savedConnection: savedConnectionMessages['zh-TW']},
-        "en": {...en, savedConnection: savedConnectionMessages.en},
-        "ja": {...ja, savedConnection: savedConnectionMessages.ja},
-        "kr": {...kr, savedConnection: savedConnectionMessages.kr},
+        'zh-CN': {...zhCN, ...historyMessages('zh-CN'), savedConnection: savedConnectionMessages['zh-CN'], workspace: workspaceMessages['zh-CN']},
+        'zh-TW': {...zhTW, ...historyMessages('zh-TW'), savedConnection: savedConnectionMessages['zh-TW'], workspace: workspaceMessages['zh-TW']},
+        en: {...en, ...historyMessages('en'), savedConnection: savedConnectionMessages.en, workspace: workspaceMessages.en},
+        ja: {...ja, ...historyMessages('ja'), savedConnection: savedConnectionMessages.ja, workspace: workspaceMessages.ja},
+        kr: {...kr, ...historyMessages('kr'), savedConnection: savedConnectionMessages.kr, workspace: workspaceMessages.kr},
     }
 })
 

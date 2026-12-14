@@ -1,3 +1,52 @@
+export namespace db {
+	
+	export class AccountSummary {
+	    localId: number;
+	    uid: string;
+	    server: string;
+	    nickname: string;
+	    checkedAt: number;
+	    addedCount: number;
+	    pullCount: number;
+	    firstPull: number;
+	    lastPull: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new AccountSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.localId = source["localId"];
+	        this.uid = source["uid"];
+	        this.server = source["server"];
+	        this.nickname = source["nickname"];
+	        this.checkedAt = source["checkedAt"];
+	        this.addedCount = source["addedCount"];
+	        this.pullCount = source["pullCount"];
+	        this.firstPull = source["firstPull"];
+	        this.lastPull = source["lastPull"];
+	    }
+	}
+	export class DatabaseLocation {
+	    path: string;
+	    legacyPath: string;
+	    legacyMode: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DatabaseLocation(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.legacyPath = source["legacyPath"];
+	        this.legacyMode = source["legacyMode"];
+	    }
+	}
+
+}
+
 export namespace handler {
 	
 	export class AcquisitionLoss {
@@ -80,6 +129,156 @@ export namespace handler {
 	        this.targetWins = source["targetWins"];
 	        this.unknownOutcomes = source["unknownOutcomes"];
 	        this.unknownRankCount = source["unknownRankCount"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class BannerTargetChange {
+	    effective: number;
+	    targetId: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new BannerTargetChange(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.effective = source["effective"];
+	        this.targetId = source["targetId"];
+	    }
+	}
+	export class BannerTargetOption {
+	    id: number;
+	    name: string;
+	    copies: number;
+	    kind: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BannerTargetOption(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.copies = source["copies"];
+	        this.kind = source["kind"];
+	    }
+	}
+	export class BannerTargetResult {
+	    recordId: string;
+	    itemId: number;
+	    reviewed: boolean;
+	    eligible: boolean;
+	    timestamp: number;
+	    name: string;
+	    targetId: number;
+	    outcome: string;
+	    canConfirmNoGuarantee: boolean;
+	    noGuaranteeConfirmed: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new BannerTargetResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.recordId = source["recordId"];
+	        this.itemId = source["itemId"];
+	        this.reviewed = source["reviewed"];
+	        this.eligible = source["eligible"];
+	        this.timestamp = source["timestamp"];
+	        this.name = source["name"];
+	        this.targetId = source["targetId"];
+	        this.outcome = source["outcome"];
+	        this.canConfirmNoGuarantee = source["canConfirmNoGuarantee"];
+	        this.noGuaranteeConfirmed = source["noGuaranteeConfirmed"];
+	    }
+	}
+	export class BannerTargets {
+	    bannerId: number;
+	    name: string;
+	    status: string;
+	    endTime: number;
+	    options: BannerTargetOption[];
+	    changes: BannerTargetChange[];
+	    wins: number;
+	    losses: number;
+	    guaranteed: number;
+	    unknown: number;
+	    unselected: number;
+	    beforeSelector: number;
+	    results: BannerTargetResult[];
+	
+	    static createFrom(source: any = {}) {
+	        return new BannerTargets(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.bannerId = source["bannerId"];
+	        this.name = source["name"];
+	        this.status = source["status"];
+	        this.endTime = source["endTime"];
+	        this.options = this.convertValues(source["options"], BannerTargetOption);
+	        this.changes = this.convertValues(source["changes"], BannerTargetChange);
+	        this.wins = source["wins"];
+	        this.losses = source["losses"];
+	        this.guaranteed = source["guaranteed"];
+	        this.unknown = source["unknown"];
+	        this.unselected = source["unselected"];
+	        this.beforeSelector = source["beforeSelector"];
+	        this.results = this.convertValues(source["results"], BannerTargetResult);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class DataSettings {
+	    location: db.DatabaseLocation;
+	    accounts: db.AccountSummary[];
+	    safetyRetention: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new DataSettings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.location = this.convertValues(source["location"], db.DatabaseLocation);
+	        this.accounts = this.convertValues(source["accounts"], db.AccountSummary);
+	        this.safetyRetention = source["safetyRetention"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -200,6 +399,169 @@ export namespace handler {
 		    return a;
 		}
 	}
+	export class HistoryBanner {
+	    id: number;
+	    name: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new HistoryBanner(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	    }
+	}
+	export class HistoryCoverage {
+	    saved: number;
+	    undated: number;
+	    unknownRank: number;
+	    first: number;
+	    last: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new HistoryCoverage(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.saved = source["saved"];
+	        this.undated = source["undated"];
+	        this.unknownRank = source["unknownRank"];
+	        this.first = source["first"];
+	        this.last = source["last"];
+	    }
+	}
+	export class HistoryFilter {
+	    poolType: number;
+	    acrossPools: boolean;
+	    banner: string;
+	    query: string;
+	    startInclusive: number;
+	    endExclusive: number;
+	    rank: number;
+	    outcome: string;
+	    itemId: number;
+	    boxTier: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new HistoryFilter(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.poolType = source["poolType"];
+	        this.acrossPools = source["acrossPools"];
+	        this.banner = source["banner"];
+	        this.query = source["query"];
+	        this.startInclusive = source["startInclusive"];
+	        this.endExclusive = source["endExclusive"];
+	        this.rank = source["rank"];
+	        this.outcome = source["outcome"];
+	        this.itemId = source["itemId"];
+	        this.boxTier = source["boxTier"];
+	    }
+	}
+	export class HistoryPull {
+	    id: string;
+	    itemId: number;
+	    name: string;
+	    rank: number;
+	    dropTier?: number;
+	    bannerId: number;
+	    bannerName: string;
+	    timestamp: number;
+	    poolType: number;
+	    outcome: string;
+	    targetName: string;
+	    targetId: number;
+	    outfitCategory?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new HistoryPull(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.itemId = source["itemId"];
+	        this.name = source["name"];
+	        this.rank = source["rank"];
+	        this.dropTier = source["dropTier"];
+	        this.bannerId = source["bannerId"];
+	        this.bannerName = source["bannerName"];
+	        this.timestamp = source["timestamp"];
+	        this.poolType = source["poolType"];
+	        this.outcome = source["outcome"];
+	        this.targetName = source["targetName"];
+	        this.targetId = source["targetId"];
+	        this.outfitCategory = source["outfitCategory"];
+	    }
+	}
+	export class HistoryPage {
+	    records: HistoryPull[];
+	    banners: HistoryBanner[];
+	    coverage: HistoryCoverage;
+	    total: number;
+	    page: number;
+	    pageSize: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new HistoryPage(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.records = this.convertValues(source["records"], HistoryPull);
+	        this.banners = this.convertValues(source["banners"], HistoryBanner);
+	        this.coverage = this.convertValues(source["coverage"], HistoryCoverage);
+	        this.total = source["total"];
+	        this.page = source["page"];
+	        this.pageSize = source["pageSize"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class HistoryReview {
+	    ticket: string;
+	    currentAccounts: number;
+	    currentPulls: number;
+	    accounts: number;
+	    pulls: number;
+	    accountOnly: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new HistoryReview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ticket = source["ticket"];
+	        this.currentAccounts = source["currentAccounts"];
+	        this.currentPulls = source["currentPulls"];
+	        this.accounts = source["accounts"];
+	        this.pulls = source["pulls"];
+	        this.accountOnly = source["accountOnly"];
+	    }
+	}
 	export class ImportAccount {
 	    LocalID: string;
 	    UID: string;
@@ -215,6 +577,58 @@ export namespace handler {
 	        this.UID = source["UID"];
 	        this.Server = source["Server"];
 	    }
+	}
+	export class ImportPullReward {
+	    ItemID: string;
+	    Name: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ImportPullReward(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ItemID = source["ItemID"];
+	        this.Name = source["Name"];
+	    }
+	}
+	export class ImportCategorySummary {
+	    Category: number;
+	    Count: number;
+	    FourStarCount: number;
+	    FiveStarCount: number;
+	    FiveStars: ImportPullReward[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ImportCategorySummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.Category = source["Category"];
+	        this.Count = source["Count"];
+	        this.FourStarCount = source["FourStarCount"];
+	        this.FiveStarCount = source["FiveStarCount"];
+	        this.FiveStars = this.convertValues(source["FiveStars"], ImportPullReward);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class ImportPreview {
 	    Ticket: string;
@@ -236,6 +650,110 @@ export namespace handler {
 	        this.IdentitySource = source["IdentitySource"];
 	        this.ConnectionSource = source["ConnectionSource"];
 	        this.Status = source["Status"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ImportPullRow {
+	    Timestamp: number;
+	    Reward: ImportPullReward;
+	    Category: number;
+	    Rarity: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ImportPullRow(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.Timestamp = source["Timestamp"];
+	        this.Reward = this.convertValues(source["Reward"], ImportPullReward);
+	        this.Category = source["Category"];
+	        this.Rarity = source["Rarity"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ImportPullPage {
+	    Rows: ImportPullRow[];
+	    HasMore: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ImportPullPage(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.Rows = this.convertValues(source["Rows"], ImportPullRow);
+	        this.HasMore = source["HasMore"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	
+	export class ImportSuccessResult {
+	    AddedCount: number;
+	    Categories: ImportCategorySummary[];
+	    Receipt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ImportSuccessResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.AddedCount = source["AddedCount"];
+	        this.Categories = this.convertValues(source["Categories"], ImportCategorySummary);
+	        this.Receipt = source["Receipt"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -624,6 +1142,7 @@ export namespace handler {
 	    targetAttempts: number;
 	    targetWins: number;
 	    unknownOutcomes: number;
+	    beforeSelectorCount: number;
 	    pityEstimated: boolean;
 	    storedCount: number;
 	    recordList: DisplayRecord[];
@@ -659,6 +1178,7 @@ export namespace handler {
 	        this.targetAttempts = source["targetAttempts"];
 	        this.targetWins = source["targetWins"];
 	        this.unknownOutcomes = source["unknownOutcomes"];
+	        this.beforeSelectorCount = source["beforeSelectorCount"];
 	        this.pityEstimated = source["pityEstimated"];
 	        this.storedCount = source["storedCount"];
 	        this.recordList = this.convertValues(source["recordList"], DisplayRecord);
@@ -772,20 +1292,14 @@ export namespace handler {
 		    return a;
 		}
 	}
-
-}
-
-export namespace model {
-	
-	export class User {
+	export class UserListEntry {
 	    id: number;
-	    uid: number;
+	    uid: string;
 	    server: string;
-	    gameDataDir: string;
-	    lastBBSToken: string;
+	    nickname: string;
 	
 	    static createFrom(source: any = {}) {
-	        return new User(source);
+	        return new UserListEntry(source);
 	    }
 	
 	    constructor(source: any = {}) {
@@ -793,8 +1307,7 @@ export namespace model {
 	        this.id = source["id"];
 	        this.uid = source["uid"];
 	        this.server = source["server"];
-	        this.gameDataDir = source["gameDataDir"];
-	        this.lastBBSToken = source["lastBBSToken"];
+	        this.nickname = source["nickname"];
 	    }
 	}
 
@@ -849,54 +1362,6 @@ export namespace service {
 	        this.checkedAt = source["checkedAt"];
 	        this.addedCount = source["addedCount"];
 	    }
-	}
-	export class SyncDiff {
-	    PoolType: number;
-	    Count: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new SyncDiff(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.PoolType = source["PoolType"];
-	        this.Count = source["Count"];
-	    }
-	}
-	export class SyncResult {
-	    Server: string;
-	    Uid: number;
-	    DiffList: SyncDiff[];
-	
-	    static createFrom(source: any = {}) {
-	        return new SyncResult(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.Server = source["Server"];
-	        this.Uid = source["Uid"];
-	        this.DiffList = this.convertValues(source["DiffList"], SyncDiff);
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
 	}
 
 }

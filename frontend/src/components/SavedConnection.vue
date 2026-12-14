@@ -3,7 +3,6 @@ import {ref, watch} from 'vue'
 import {ForgetSavedConnection, HasSavedConnection} from '../../wailsjs/go/handler/App'
 
 const props = defineProps<{locked: boolean}>()
-const emit = defineEmits<{forgotten: []}>()
 const visible = defineModel<boolean>({required: true})
 const forgetting = ref(false)
 const available = ref(false)
@@ -37,7 +36,6 @@ async function forget() {
     await ForgetSavedConnection()
     available.value = false
     forgotten.value = true
-    emit('forgotten')
   } catch (reason) {
     error.value = reason === 'SAVED_CONNECTION_BUSY' ? 'savedConnection.busy' : 'savedConnection.forgetFailed'
   } finally {

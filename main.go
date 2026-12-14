@@ -19,9 +19,16 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
+// Wails runs this entry point when generating TypeScript bindings. Its helper
+// executable lives in a shared temporary folder and must never open player data.
+var generatingBindings bool
+
 func main() {
-	logger.InitLogger()
-	db.InitDB()
+	if !generatingBindings {
+		logger.InitLogger()
+		db.InitDB()
+		defer db.Engine.Close()
+	}
 	userConfigDir, err := os.UserConfigDir()
 	if err != nil {
 		log.Panic().Err(err).Msg("Could not get user config dir")
@@ -32,11 +39,11 @@ func main() {
 	// Create application with options
 	err = wails.Run(&options.App{
 		Title:     "Elmo Tracker",
-		Width:     1600,
-		Height:    900,
+		Width:     1280,
+		Height:    800,
 		Frameless: true,
-		MinWidth:  1600,
-		MinHeight: 900,
+		MinWidth:  960,
+		MinHeight: 600,
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},

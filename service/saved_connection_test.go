@@ -19,7 +19,8 @@ func TestForgetSavedConnection(t *testing.T) {
 	}
 	sessionMutex.Lock()
 	previous, generation := ActiveSession, captureGeneration
-	ActiveSession = SessionConfig{UidString: "123", AccessToken: "fixture", FullGachaRecordUrl: "https://example.invalid"}
+	connection := SessionConfig{UidString: "123", AccessToken: "fixture", FullGachaRecordUrl: "https://example.invalid"}
+	ActiveSession = connection
 	sessionMutex.Unlock()
 	t.Cleanup(func() {
 		sessionMutex.Lock()
@@ -37,7 +38,7 @@ func TestForgetSavedConnection(t *testing.T) {
 	if !errors.Is(err, ErrSavedConnectionBusy) {
 		t.Fatalf("active capture: got %v", err)
 	}
-	if _, err := os.Stat(path); err != nil || !logConnectionAllowed(path) {
+	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("busy forget modified the connection: %v", err)
 	}
 	for attempt := 0; attempt < 2; attempt++ {
@@ -48,15 +49,12 @@ func TestForgetSavedConnection(t *testing.T) {
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("expected the sidecar to be removed, got %v", err)
 	}
-	if logConnectionAllowed(path) {
-		t.Fatal("game log fallback is still enabled")
-	}
 	if data, err := os.ReadFile(history); err != nil || string(data) != "history" {
 		t.Fatalf("history fixture changed: %q, %v", data, err)
 	}
 	sessionMutex.Lock()
 	defer sessionMutex.Unlock()
-	if ActiveSession != (SessionConfig{}) || captureGeneration == generation {
-		t.Fatal("active capture was not cleared and invalidated")
+	if ActiveSession != connection || captureGeneration != generation {
+		t.Fatal("deleting the legacy file changed the in-memory connection")
 	}
 }

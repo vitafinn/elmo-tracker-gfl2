@@ -3,8 +3,10 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import ts from 'typescript'
 import {parse} from '@vue/compiler-sfc'
-import {computed, effectScope, nextTick, reactive, ref, watch} from 'vue'
+import {computed, effectScope, nextTick, onScopeDispose, reactive, ref, shallowRef, watch} from 'vue'
 import {setTimeout as delay} from 'node:timers/promises'
+import * as reviewUtils from '../src/utils/pullReview.ts'
+import {supportsBannerTargets} from '../src/utils/bannerTargets.ts'
 
 function readSource(path) {
   return fs.readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8')
@@ -18,11 +20,13 @@ function run(source, dependencies, bindings) {
 
 function setup(component, dependencies, bindings) {
   const {scriptSetup} = parse(readSource(`components/${component}.vue`)).descriptor
-  return run(scriptSetup.content, {computed, nextTick, ref, watch, ...dependencies}, bindings)
+  return run(scriptSetup.content, {computed, nextTick, onScopeDispose, ref, shallowRef, watch, ...dependencies}, bindings)
 }
 
-const {matchesRecord, useRecordedPulls} = run(readSource('utils/recordSearch.ts'), {ref, watch}, 'matchesRecord,useRecordedPulls')
-const {mysteryBoxRange, mysteryBoxRangeLabel} = run(readSource('utils/mysteryBoxRange.ts'), {}, 'mysteryBoxRange,mysteryBoxRangeLabel')
+const {useRecordedPulls} = run(readSource('utils/recordSearch.ts'), {ref, shallowRef, watch}, 'useRecordedPulls')
+const {canOpenPull} = run(readSource('utils/itemHistory.ts'), {}, 'canOpenPull')
+const {localDate, mysteryBoxRange, mysteryBoxRangeLabel} = run(readSource('utils/mysteryBoxRange.ts'), {}, 'localDate,mysteryBoxRange,mysteryBoxRangeLabel')
+const {filteredHistoryMessages} = run(readSource('i18n/filteredHistory.ts'), {}, 'filteredHistoryMessages')
 const useI18n = () => ({t: (key, params) => key === 'pullControl.details' ? params : params?.tier ? `${key} ${params.tier}` : key, locale: ref('en')})
 const reward = {itemId: 42, name: 'Synthetic doll', rank: 4, count: 3}
 const sameName = {...reward, itemId: 17, count: 1}
@@ -35,13 +39,20 @@ function historyHarness(t, poolType = 8) {
   const calls = []
   const focus = []
   const request = (method, args) => new Promise(resolve => calls.push({method, args, resolve}))
+  const historyAdapter = run(readSource('utils/filteredHistory.ts'), {
+    localDate,
+    GetFilteredHistory: (...args) => request('GetFilteredHistory', args),
+    ExportFilteredHistoryCSV: (...args) => request('ExportFilteredHistoryCSV', args),
+  }, 'getFilteredHistory,exportFilteredHistory,historyDateBounds')
   const api = owner.run(() => setup('PoolMain', {
-    defineEmits: () => () => {}, useI18n, useRecordedPulls, matchesRecord,
+    defineEmits: () => () => {}, useI18n, useRecordedPulls, filteredHistoryMessages,
+    readPreference: () => null, writePreference: () => {},
     usePoolStore: () => pool, useUserStore: () => users,
-    GetMysteryBoxPulls: (...args) => request('mystery', args),
-    GetMysteryBoxPullsInRange: (...args) => request('mysteryRange', args), mysteryBoxRangeLabel,
-    GetRecordedPulls: (...args) => request('normal', args),
-  }, 'history,views,changeView,setRewardFilter,rewardFilterStatus,recordedStatus,result,state,allQuery,page,boxTierNote,toggleBoxTier,moveBoxTab,pagedDetail,pagedDetailLabel,selection,openDetails,restoreTrigger,clearHistoryDate,streak'))
+    useThemeStore: () => ({density: 'comfortable', portraitSize: 96, showPortraitNames: true}),
+    mysteryBoxRange, mysteryBoxRangeLabel, ...reviewUtils, supportsBannerTargets, GetBannerTargets: async () => [],
+    ClipboardSetText: async name => name === 'Loreley', ...historyAdapter, canOpenPull,
+    GetItemHistory: (...args) => request('GetItemHistory', args),
+  }, 'choosePeriod,copyNotice,copyName,history,historyLayout,activeLayout,views,changeView,setRewardFilter,rewardFilterStatus,recordedStatus,result,state,allQuery,page,boxTierNote,toggleBoxTier,moveBoxTab,pagedDetail,pagedDetailLabel,selection,openDetails,openPagedDetails,hasRemoteDetails,detailError,restoreTrigger,clearHistoryDate,streak,acrossPools,changeScope,selectBanner,periodScope,choosePeriodBanner,viewBanner,bannerFilterStatus,filterCount,clearFilters,fromDate,throughDate,rank,outcome,exportMatches,exportNotice,range,turnPage'))
   const anchor = name => ({
     focus: options => focus.push([name, 'focus', options]),
     scrollIntoView: options => focus.push([name, 'scroll', options]),
@@ -51,7 +62,50 @@ function historyHarness(t, poolType = 8) {
   return {api, pool, users, calls, focus}
 }
 
-const page = (records = [], total = records.length) => ({page: 1, pageSize: 50, records, total})
+const page = (records = [], total = records.length) => ({
+  page: 1, pageSize: 50, records, total, banners: [],
+  coverage: {saved: total, undated: 0, unknownRank: 0, first: 0, last: 0},
+})
+
+function assertHistoryCall(call, {userId = 1, poolType = 8, page = 1, ...filters} = {}) {
+  assert.equal(call.method, 'GetFilteredHistory')
+  assert.deepEqual(call.args, [userId, {
+    poolType, acrossPools: false, banner: '', query: '', startInclusive: 0, endExclusive: 0,
+    rank: 0, outcome: '', itemId: 0, boxTier: 0, ...filters,
+  }, page])
+}
+
+test('history shortcuts preserve filters and use local calendar days across a DST change', async t => {
+  const {api, calls} = historyHarness(t, 3)
+  const now = new Date(2026, 2, 10, 21)
+  api.outcome.value = 'featured'
+  api.choosePeriod('last30', now)
+  await delay(5)
+  assert.equal(api.fromDate.value, '2026-02-09')
+  assert.equal(api.throughDate.value, '2026-03-10')
+  assertHistoryCall(calls.at(-1), {poolType: 3, rank: 5, outcome: 'featured',
+    startInclusive: new Date(2026, 1, 9).getTime()/1000, endExclusive: new Date(2026, 2, 11).getTime()/1000})
+  api.choosePeriod('month', now)
+  assert.equal(api.fromDate.value, '2026-03-01')
+  api.choosePeriod('lifetime', now)
+  await delay(5)
+  assertHistoryCall(calls.at(-1), {poolType: 3, rank: 5, outcome: 'featured'})
+  await api.copyName('Loreley')
+  assert.equal(api.copyNotice.value, 'historyFilters.copied')
+  await api.copyName('copy failed')
+  assert.equal(api.copyNotice.value, 'historyFilters.copyFailed')
+  api.page.value = 2
+  assert.equal(api.copyNotice.value, '')
+})
+
+test('date shortcuts replace a Mystery Box date drill-down and keep the selected reward', async t => {
+  const {api, calls} = historyHarness(t)
+  await api.setRewardFilter(reward, {startInclusive: 10, endExclusive: 30})
+  api.choosePeriod('month', new Date(2026, 11, 12))
+  await delay(5)
+  assertHistoryCall(calls.at(-1), {itemId: reward.itemId,
+    startInclusive: new Date(2026, 11, 1).getTime()/1000, endExclusive: new Date(2026, 11, 13).getTime()/1000})
+})
 
 test('Mystery Box defaults to copy history and preserves the All Pulls page across keyboard tab changes', async t => {
   const {api, calls} = historyHarness(t)
@@ -65,12 +119,13 @@ test('Mystery Box defaults to copy history and preserves the All Pulls page acro
   }})
   key('ArrowRight')
   await delay(0)
-  assert.deepEqual(calls[0].args, [1, false, 0, 0, '', 1])
+  assertHistoryCall(calls[0])
   api.page.value = 2
   await delay(0)
-  assert.deepEqual(calls[1].args, [1, false, 0, 0, '', 2])
+  assertHistoryCall(calls[1], {page: 2})
+  calls[1].resolve({...page([{...reward, dropTier: 3}], 51), page: 2})
+  await Promise.resolve()
   calls[0].resolve(page([sameName]))
-  calls[1].resolve({...page([{...reward, dropTier: 3}], 63), page: 2})
   await Promise.resolve()
   key('Home')
   assert.equal(api.history.value.view, 'dolls')
@@ -79,6 +134,7 @@ test('Mystery Box defaults to copy history and preserves the All Pulls page acro
   assert.equal(api.history.value.view, 'all')
   assert.equal(api.result.value.page, 2)
   assert.equal(api.result.value.records[0].rank, 4)
+  assert.deepEqual(api.range.value, {start: 51, end: 51, total: 51})
   await delay(0)
   assert.equal(calls.length, 2)
 })
@@ -91,23 +147,23 @@ test('reward and tier filters compose, reset paging and discard stale account re
   await api.setRewardFilter(reward)
   assert.deepEqual(focus, [['filter', 'focus', {preventScroll: true}], ['filter', 'scroll', {block: 'nearest'}]])
   await delay(0)
-  assert.deepEqual(calls[0].args, [1, false, 42, 0, '', 1])
+  assertHistoryCall(calls[0], {itemId: 42})
   api.page.value = 2
   await delay(0)
-  assert.deepEqual(calls[1].args, [1, false, 42, 0, '', 2])
+  assertHistoryCall(calls[1], {itemId: 42, page: 2})
   api.toggleBoxTier()
   await delay(0)
-  assert.deepEqual(calls[2].args, [1, false, 42, 5, '', 1])
+  assertHistoryCall(calls[2], {itemId: 42, boxTier: 5})
   await api.setRewardFilter(sameName)
   await delay(0)
-  assert.deepEqual(calls[3].args, [1, false, 17, 0, '', 1])
+  assertHistoryCall(calls[3], {itemId: 17})
   for (const call of calls.slice(0, 3)) call.resolve(page([reward]))
   await Promise.resolve()
   assert.equal(api.result.value, undefined)
   api.allQuery.value = 'Synthetic'
   await api.setRewardFilter()
   await delay(0)
-  assert.deepEqual(calls[4].args, [1, false, 0, 0, 'Synthetic', 1])
+  assertHistoryCall(calls[4], {query: 'Synthetic'})
   users.userId = 2
   await delay(0)
   assert.deepEqual(api.history.value, {view: 'dolls'})
@@ -120,30 +176,210 @@ test('reward and tier filters compose, reset paging and discard stale account re
   assert.deepEqual(api.history.value, {view: 'fiveStar'})
   api.changeView('all')
   await delay(0)
-  assert.deepEqual(calls.at(-1).args, [2, 3, '', 1])
-  assert.equal(calls.at(-1).method, 'normal')
+  assertHistoryCall(calls.at(-1), {userId: 2, poolType: 3})
   pool.poolType = 8
   assert.deepEqual(api.history.value, {view: 'dolls'})
 })
 
 test('a selected date range applies to exact reward history without affecting the doll streak', async t => {
-  const {api, calls, pool} = historyHarness(t)
+  const {api, calls, pool, focus} = historyHarness(t)
   pool.poolInfo.mysteryBox = {fiveStarDoll: {itemId:42, name:'Peritya'}, dolls: [{itemId:42, pullsSinceLast:0, lastPulled:150}]}
   assert.equal(api.streak.value.pulls, 0)
   const range = {startInclusive:100, endExclusive:200}
   await api.setRewardFilter(reward, range)
   await delay(0)
-  assert.deepEqual(calls.at(-1).args, [1, 42, 0, 100, 200, '', 1])
+  assertHistoryCall(calls.at(-1), {...range, itemId: 42})
+  api.toggleBoxTier()
+  await delay(0)
+  assertHistoryCall(calls.at(-1), {...range, itemId: 42, boxTier: 5})
   api.page.value = 2
   await delay(0)
-  assert.deepEqual(calls.at(-1).args, [1, 42, 0, 100, 200, '', 2])
+  assertHistoryCall(calls.at(-1), {...range, itemId: 42, boxTier: 5, page: 2})
   await api.setRewardFilter()
   await delay(0)
-  assert.deepEqual(calls.at(-1).args, [1, 0, 0, 100, 200, '', 1])
+  assertHistoryCall(calls.at(-1), {...range, boxTier: 5})
   await api.clearHistoryDate()
   await delay(0)
-  assert.deepEqual(calls.at(-1).args, [1, false, 0, 0, '', 1])
+  assertHistoryCall(calls.at(-1), {boxTier: 5})
+  assert.deepEqual(focus.at(-1), ['results', 'focus', {preventScroll: true}])
   assert.equal(api.streak.value.pulls, 0)
+})
+
+test('banner, dates, rarity, outcome and search compose across pools for paging and export', async t => {
+  const {api, calls} = historyHarness(t, 3)
+  await delay(0)
+  assertHistoryCall(calls[0], {poolType: 3, rank: 5})
+
+  api.changeView('all')
+  api.acrossPools.value = true
+  api.changeScope()
+  await delay(0)
+  const banner = {id: 2147483649, name: 'Synthetic banner'}
+  const across = calls.at(-1)
+  assertHistoryCall(across, {poolType: 3, acrossPools: true})
+  across.resolve({...page(), banners: [banner]})
+  await Promise.resolve()
+  await nextTick()
+  api.selectBanner({target: {value: String(banner.id)}})
+  api.fromDate.value = '2026-03-08'
+  api.throughDate.value = '2026-03-08'
+  api.rank.value = 4
+  api.outcome.value = 'loss'
+  api.allQuery.value = '  Synthetic  '
+  const combined = {
+    poolType: 3, acrossPools: true, banner: '2147483649', rank: 4, outcome: 'loss', query: 'Synthetic',
+    startInclusive: new Date(2026, 2, 8).getTime() / 1000,
+    endExclusive: new Date(2026, 2, 9).getTime() / 1000,
+  }
+  await delay(260)
+  const first = calls.at(-1)
+  assertHistoryCall(first, combined)
+  first.resolve(page(Array.from({length: 50}, (_, index) => ({...reward, id: String(51 - index)})), 51))
+  await nextTick()
+
+  api.turnPage(1, {detail: 0})
+  await delay(0)
+  const second = calls.at(-1)
+  assertHistoryCall(second, {...combined, page: 2})
+  second.resolve({...page([{...reward, id: '1'}], 51), page: 2})
+  await nextTick()
+  assert.deepEqual(api.range.value, {start: 51, end: 51, total: 51})
+  api.turnPage(1, {detail: 0})
+  assert.equal(api.page.value, 2)
+
+  const exported = api.exportMatches()
+  const csv = calls.at(-1)
+  assert.equal(csv.method, 'ExportFilteredHistoryCSV')
+  assert.deepEqual(csv.args, first.args.slice(0, 2))
+  csv.resolve(true)
+  await exported
+  assert.equal(api.exportNotice.value, 'historyFilters.exported')
+
+  api.acrossPools.value = false
+  api.changeScope()
+  assert.equal(api.page.value, 1)
+  await delay(0)
+  const local = calls.at(-1)
+  const localFilters = {...combined, acrossPools: false, banner: '', outcome: ''}
+  assertHistoryCall(local, localFilters)
+
+  api.throughDate.value = '2026-03-07'
+  local.resolve(page([reward]))
+  await delay(0)
+  assert.equal(calls.at(-1), local)
+  assert.equal(api.state.value, 'idle')
+  assert.equal(api.result.value, undefined)
+
+  api.throughDate.value = ''
+  await delay(0)
+  assertHistoryCall(calls.at(-1), {...localFilters, endExclusive: 0})
+})
+
+test('each Custom and Reunion category keeps search, layout and filters across banner changes and CSV export', async t => {
+  for (const poolType of [6, 7, -6, -7]) {
+    const {api, calls, pool} = historyHarness(t, poolType)
+    const first = {id: 111, name: 'Same label'}
+    const second = {id: 112, name: 'Same label'}
+    pool.poolInfo.bannerPeriods = [first, second]
+    api.historyLayout.value = 'grid'
+    api.allQuery.value = ' Tololo '
+    api.fromDate.value = '2026-04-01'
+    api.outcome.value = 'loss'
+    api.page.value = 2
+    api.choosePeriodBanner(first)
+    const filters = {poolType, query: 'Tololo', rank: 5, outcome: 'loss', startInclusive: new Date(2026, 3, 1).getTime()/1000}
+    await delay(5)
+    const pending = calls.at(-1)
+    assertHistoryCall(pending, {...filters, banner: '111'})
+    assert.equal(api.filterCount.value, 2)
+    api.choosePeriodBanner(second)
+    await delay(5)
+    assertHistoryCall(calls.at(-1), {...filters, banner: '112'})
+    calls.at(-1).resolve(page([{...reward, name: 'Tololo', rank: 5, bannerId: second.id}]))
+    await nextTick()
+    pending.resolve(page())
+    await nextTick()
+    assert.equal(api.result.value.records[0].bannerId, second.id)
+    const saving = api.exportMatches()
+    const exportCall = calls.at(-1)
+    assert.equal(exportCall.method, 'ExportFilteredHistoryCSV')
+    assert.deepEqual(exportCall.args, calls.at(-2).args.slice(0, 2))
+    exportCall.resolve(true)
+    await saving
+    api.choosePeriodBanner(undefined)
+    await delay(5)
+    assertHistoryCall(calls.at(-1), filters)
+    assert.equal(api.activeLayout.value, 'grid')
+    assert.equal(api.allQuery.value, ' Tololo ')
+    assert.equal(api.filterCount.value, 2)
+    await api.viewBanner(first, {isConnected: true})
+    await delay(5)
+    assertHistoryCall(calls.at(-1), {...filters, banner: '111'})
+    api.changeView('all')
+    api.rank.value = 4
+    api.outcome.value = ''
+    api.choosePeriodBanner(second)
+    await delay(5)
+    assertHistoryCall(calls.at(-1), {...filters, rank: 4, outcome: '', banner: '112'})
+    api.clearFilters()
+    // Clearing search text uses the same debounce as typing into the field.
+    await delay(270)
+    assertHistoryCall(calls.at(-1), {poolType, banner: '112'})
+    assert.equal(api.filterCount.value, 0)
+    api.acrossPools.value = true
+    api.changeScope()
+    assert.equal(api.periodScope.value, false)
+    assert.equal(api.history.value.banner, undefined)
+    api.choosePeriodBanner(second)
+    assert.equal(api.history.value.banner, undefined)
+    await api.viewBanner(first, {isConnected: true})
+    await delay(5)
+    assertHistoryCall(calls.at(-1), {poolType, banner: '111'})
+    pool.poolType = 1
+    assert.equal(api.periodScope.value, false)
+    assert.equal(api.history.value.banner, undefined)
+  }
+})
+
+test('switching history layouts keeps the current request and page, and local Box history uses the list', async t => {
+  const {api, calls} = historyHarness(t)
+  api.changeView('all')
+  await delay(0)
+  assert.equal(api.activeLayout.value, 'list')
+  api.acrossPools.value = true
+  api.changeScope()
+  await delay(0)
+  assert.equal(api.activeLayout.value, 'cards')
+  api.page.value = 2
+  await delay(0)
+  const pending = calls.at(-1)
+  const requestCount = calls.length
+  api.historyLayout.value = 'grid'
+  await delay(0)
+  assert.equal(api.activeLayout.value, 'grid')
+  assert.equal(api.page.value, 2)
+  assert.equal(calls.length, requestCount)
+  assertHistoryCall(pending, {acrossPools: true, page: 2})
+  pending.resolve({...page([reward], 51), page: 2})
+  await nextTick()
+  assert.equal(api.result.value.records[0], reward)
+  api.acrossPools.value = false
+  api.changeScope()
+  assert.equal(api.activeLayout.value, 'list')
+  assert.equal(api.historyLayout.value, 'grid')
+})
+
+test('returning to outfit-only history clears the hidden rarity filter', async t => {
+  const {api, calls} = historyHarness(t, 9)
+  api.acrossPools.value = true
+  api.changeScope()
+  api.rank.value = 5
+  await delay(0)
+  assertHistoryCall(calls[0], {poolType: 9, acrossPools: true, rank: 5})
+  api.acrossPools.value = false
+  api.changeScope()
+  await delay(0)
+  assertHistoryCall(calls[1], {poolType: 9})
 })
 
 test('range presets and custom inputs use complete local calendar days', () => {
@@ -159,13 +395,15 @@ test('range presets and custom inputs use complete local calendar days', () => {
 
 test('paged details require a matching record and restore focus after closing', t => {
   const {api, pool} = historyHarness(t)
-  const record = {ID: '9', ItemID: 42, BannerID: 20, PoolType: 8, Name: 'Peritya', Count: 1200, Timestamp: 1767225600}
-  const pull = {id: '9', itemId: 42, bannerId: 20}
+  const record = {ID: '9007199254740993', ItemID: 42, BannerID: 20, PoolType: 8, Name: 'Peritya', Count: 1200, Timestamp: 1767225600}
+  const pull = {id: '9007199254740993', itemId: 42, bannerId: 20, poolType: 8, name: record.Name, timestamp: record.Timestamp}
   pool.poolInfo.recordList = [record]
   assert.deepEqual(api.pagedDetail(pull), record)
+  assert.equal(api.pagedDetail({...pull, id: '9007199254740992'}), undefined)
+  assert.equal(api.pagedDetail({...pull, poolType: 3}), undefined)
   assert.equal(api.pagedDetail({...pull, bannerId: 21}), undefined)
   assert.equal(api.pagedDetail({...pull, itemId: 12}), undefined)
-  assert.deepEqual(api.pagedDetailLabel(record), {
+  assert.deepEqual(api.pagedDetailLabel(pull, record), {
     name: 'Peritya', count: '1,200',
     date: new Intl.DateTimeFormat('en', {dateStyle: 'medium', timeStyle: 'medium'}).format(record.Timestamp * 1000),
   })
@@ -178,6 +416,54 @@ test('paged details require a matching record and restore focus after closing', 
   api.restoreTrigger()
   api.restoreTrigger()
   assert.deepEqual(restored, [{preventScroll: true}])
+})
+
+test('remote details reject incompatible rows and ignore stale responses', async t => {
+  const {api, calls, users, focus} = historyHarness(t, 3)
+  const pull = {id: '9007199254740993', itemId: 42, bannerId: 20, poolType: 4, rank: 5}
+  const record = {ID: pull.id, ItemID: pull.itemId, BannerID: pull.bannerId, PoolType: pull.poolType}
+  const trigger = {isConnected: true, focus: options => focus.push(['trigger', 'focus', options])}
+  const activate = (row = pull) => api.openPagedDetails({detail: 0, currentTarget: trigger}, row)
+  activate()
+  assert.equal(calls.length, 0)
+  api.acrossPools.value = true
+  for (const row of [{...pull, poolType: 3}, {...pull, rank: 4}, {...pull, poolType: 9}, {...pull, outfitCategory: 'main'}]) {
+    assert.equal(api.hasRemoteDetails(row), false)
+    activate(row)
+  }
+  assert.equal(calls.length, 0)
+  activate()
+  activate()
+  assert.deepEqual(calls.map(({method, args}) => [method, args]), [['GetItemHistory', [1, 42]]])
+  calls.at(-1).resolve([{...record, ID: '9007199254740992'}, {...record, ItemID: 43}, {...record, BannerID: 21}, {...record, PoolType: 6}])
+  await nextTick()
+  assert.equal(api.selection.value, null)
+  assert.equal(api.detailError.value, true)
+
+  activate()
+  const stale = calls.at(-1)
+  api.allQuery.value = 'changed scope'
+  activate()
+  stale.resolve([record])
+  await nextTick()
+  assert.equal(api.selection.value, null)
+  calls.at(-1).resolve([record])
+  await nextTick()
+  assert.deepEqual(api.selection.value, {record, review: false})
+  const count = calls.length
+  activate()
+  assert.equal(calls.length, count)
+  api.selection.value = null
+  trigger.isConnected = false
+  api.restoreTrigger()
+  assert.deepEqual(focus.at(-1), ['results', 'focus', {preventScroll: true}])
+
+  trigger.isConnected = true
+  activate()
+  users.userId = 2
+  calls.at(-1).resolve([record])
+  await nextTick()
+  assert.equal(api.selection.value, null)
 })
 
 test('copy history paginates saved dates and gaps and keeps rows without details', () => {

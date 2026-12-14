@@ -18,7 +18,7 @@ test('unknown certificate status is not reported as capture off',async()=>{
 })
 test('installed certificate offers removal and defaults to cleanup after success',async()=>{
  const html=await card({status:{Active:false,Certificate:{Trusted:true,Name:'Sample CA',Thumbprint:'SAMPLE'},Hosts:['example.test']}})
- assert.match(html,/captureSecurity.remove</);assert.match(html,/<input[^>]*checked/);assert.match(html,/Sample CA/);assert.match(html,/captureSecurity.syncHelp/)
+ assert.match(html,/captureSecurity.remove</);assert.match(html,/<input[^>]*checked/);assert.match(html,/Sample CA/);assert.match(html,/savedConnection\.trustReuse/)
 })
 test('active capture makes the stop effect explicit',async()=>{
  const html=await card({status:{Active:true,Certificate:{Trusted:true}}});assert.match(html,/captureSecurity.stopRemove/)

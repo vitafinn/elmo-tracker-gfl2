@@ -3,13 +3,17 @@ package handler
 import (
 	"ElmoBeacon/db"
 	"ElmoBeacon/model"
+	"path/filepath"
 	"testing"
 	"xorm.io/xorm"
 	"xorm.io/xorm/names"
 )
 
 func TestSelectorAnnotationIsolationAndReset(t *testing.T) {
-	engine, err := xorm.NewEngine("sqlite", ":memory:")
+	previous := db.Location
+	db.Location = db.DatabaseLocation{Path: filepath.Join(t.TempDir(), "annotations.db")}
+	t.Cleanup(func() { db.Location = previous })
+	engine, err := xorm.NewEngine("sqlite", db.Location.Path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,6 +30,31 @@ func TestSelectorAnnotationIsolationAndReset(t *testing.T) {
 		t.Fatal(err)
 	}
 	app := NewApp()
+	for _, key := range []string{"selector.outcome/1/10", "bannerTarget:1:1001:1600000000", "historyCheck:1", "accountNickname:2", ""} {
+		if app.SetSetting(key, "win") == nil {
+			t.Fatalf("unexpected preference write for %q", key)
+		}
+		if _, err := app.GetSetting(key); err == nil {
+			t.Fatalf("unexpected preference read for %q", key)
+		}
+	}
+	for _, p := range [][2]string{{"lang", "kr"}, {"lang", "ja"}, {"lastUserId", "1"}} {
+		if err := app.SetSetting(p[0], p[1]); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := app.GetSetting(p[0]); err != nil || got != p[1] {
+			t.Fatalf("preference round trip failed for %s", p[0])
+		}
+	}
+	release, err := db.LockHistory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	busy := app.SetSelectorOutcome(1, "10", "loss")
+	release()
+	if busy != db.ErrHistoryBusy {
+		t.Fatalf("competing annotation error = %v", busy)
+	}
 	if err := app.SetSelectorOutcome(1, "10", "loss"); err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,42 @@
+export const importSuccessMessages = {
+  en: {
+    view: 'View new pulls', otherCategories: 'Other categories', count: '{count} pulls', empty: 'No new pulls.',
+    fiveStars: '5★ ({count})', fourStars: '4★ ({count})', more: '+{count} more',
+    date: 'Date', reward: 'Name', category: 'Category', rarity: 'Rarity',
+    unknownRarity: 'Unknown', noRarity: 'Not applicable', itemId: 'Item #{id}',
+    loading: 'Loading new pulls…', loadFailed: 'Couldn’t load this page of new pulls.', retry: 'Retry',
+    previous: 'Previous', next: 'Next', page: 'Page {page}',
+  },
+  ja: {
+    view: '今回の訪問結果を見る', otherCategories: 'その他の種類', count: '{count}件', empty: '新しい訪問結果はありません。',
+    fiveStars: '★5（{count}件）', fourStars: '★4（{count}件）', more: 'ほか{count}件',
+    date: '日付', reward: '名前', category: '種類', rarity: 'レア度',
+    unknownRarity: '不明', noRarity: '対象外', itemId: 'アイテム #{id}',
+    loading: '今回の訪問結果を読み込み中…', loadFailed: 'このページの訪問結果を読み込めませんでした。', retry: '再試行',
+    previous: '前へ', next: '次へ', page: '{page}ページ',
+  },
+  kr: {
+    view: '새로운 방문 결과 보기', otherCategories: '기타 유형', count: '{count}회', empty: '새로운 방문 결과가 없습니다.',
+    fiveStars: '5★ ({count}회)', fourStars: '4★ ({count}회)', more: '외 {count}건',
+    date: '날짜', reward: '이름', category: '유형', rarity: '등급',
+    unknownRarity: '알 수 없음', noRarity: '해당 없음', itemId: '아이템 #{id}',
+    loading: '새로운 방문 결과를 불러오는 중…', loadFailed: '이 페이지의 방문 결과를 불러오지 못했습니다.', retry: '다시 시도',
+    previous: '이전', next: '다음', page: '{page}페이지',
+  },
+  'zh-CN': {
+    view: '查看新增记录', otherCategories: '其他类别', count: '{count} 条', empty: '没有新增记录。',
+    fiveStars: '5★（{count} 条）', fourStars: '4★（{count} 条）', more: '另有 {count} 条',
+    date: '日期', reward: '名称', category: '类别', rarity: '稀有度',
+    unknownRarity: '未知', noRarity: '不适用', itemId: '物品 #{id}',
+    loading: '正在加载新增记录…', loadFailed: '无法加载此页新增记录。', retry: '重试',
+    previous: '上一页', next: '下一页', page: '第 {page} 页',
+  },
+  'zh-TW': {
+    view: '查看新增記錄', otherCategories: '其他類別', count: '{count} 筆', empty: '沒有新增記錄。',
+    fiveStars: '5★（{count} 筆）', fourStars: '4★（{count} 筆）', more: '另有 {count} 筆',
+    date: '日期', reward: '名稱', category: '類別', rarity: '稀有度',
+    unknownRarity: '未知', noRarity: '不適用', itemId: '道具 #{id}',
+    loading: '正在載入新增記錄…', loadFailed: '無法載入此頁新增記錄。', retry: '重試',
+    previous: '上一頁', next: '下一頁', page: '第 {page} 頁',
+  },
+}

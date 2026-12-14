@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import {computed, ref} from 'vue'
 import {useI18n} from 'vue-i18n'
+import {canOpenPull, openPullRow} from '../utils/itemHistory'
 import type {handler} from '../../wailsjs/go/models'
 
 type Doll = NonNullable<handler.PoolInfo['mysteryBox']>['dolls'][number]
 const props = defineProps<{
   doll: Doll
+  detailed?: boolean
+  verifiedName?: string
   total: number
   showRate: boolean
   findRecord: (id: string, itemId: number) => handler.DisplayRecord | undefined
@@ -17,7 +20,7 @@ const number = computed(() => new Intl.NumberFormat(formatLocale.value))
 const percent = computed(() => new Intl.NumberFormat(formatLocale.value, {style: 'percent', maximumFractionDigits: 2}))
 const date = computed(() => new Intl.DateTimeFormat(formatLocale.value, {dateStyle: 'medium'}))
 const dateTime = computed(() => new Intl.DateTimeFormat(formatLocale.value, {dateStyle: 'medium', timeStyle: 'medium'}))
-const name = computed(() => props.doll.name || t('recordedPulls.unknownReward'))
+const name = computed(() => props.verifiedName || props.doll.name || t('recordedPulls.unknownReward'))
 const open = ref(false)
 const page = ref(1)
 const pageSize = 50
@@ -57,12 +60,14 @@ const rate = computed(() => percent.value.format(props.doll.count / props.total)
             <th scope="col">{{ t('mysteryBox.pullsSinceCopy') }}</th>
           </tr></thead>
           <tbody>
-            <tr v-for="(copy, index) in rows" :key="`${copy.id}:${index}`">
+            <tr v-for="(copy, index) in rows" :key="`${copy.id}:${index}`"
+              :class="{'pull-row': copy.record}" :data-copy-id="copy.id" @click="copy.record && openPullRow($event)">
               <td>
-                <button v-if="copy.record" type="button" class="text-link copy-link" aria-haspopup="dialog"
+                <button v-if="copy.record" type="button" class="text-link copy-link" aria-haspopup="dialog" data-pull-trigger
                   :aria-label="t('mysteryBox.openCopy', {name, date: copy.timestamp ? dateTime.format(copy.timestamp * 1000) : t('selector.unknownDate'), id: copy.id})"
-                  @click="emit('select', copy.record, $event.currentTarget as HTMLElement)">
+                  @click.stop="canOpenPull($event) && emit('select', copy.record, $event.currentTarget as HTMLElement)">
                   {{ copy.timestamp ? dateTime.format(copy.timestamp * 1000) : t('selector.unknownDate') }}
+                  <span class="pull-chevron" aria-hidden="true"/>
                 </button>
                 <span v-else>{{ copy.timestamp ? dateTime.format(copy.timestamp * 1000) : t('selector.unknownDate') }}</span>
               </td>
@@ -86,4 +91,7 @@ const rate = computed(() => percent.value.format(props.doll.count / props.total)
 .doll-pagination { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-block:6px }
 .doll-pagination [aria-disabled='true'] { opacity:.5; cursor:not-allowed }
 .copy-link { min-height:32px; text-align:start }
+.pull-row { cursor:pointer }
+.pull-row:is(:hover,:focus-within) td { background:var(--ui-selected) }
+.copy-link:focus-visible { outline:2px solid var(--ui-focus); outline-offset:2px }
 </style>

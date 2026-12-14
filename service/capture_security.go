@@ -18,7 +18,11 @@ func GetCaptureSecurityStatus() (CaptureSecurityStatus, error) {
 func RemoveCaptureCertificate(thumbprint string) error {
 	captureMutex.Lock()
 	defer captureMutex.Unlock()
-	if err := stopCaptureLocked(); err != nil {
+	stop := stopCaptureLocked
+	if mitmServer == nil && !systemProxyActive {
+		stop = finishCaptureLocked
+	}
+	if err := stop(); err != nil {
 		return err
 	}
 	return util.RemoveReviewedCaptureCertificate(thumbprint)

@@ -2,7 +2,7 @@
 import {FocusCertificatePrompt} from '../../wailsjs/go/handler/App'
 import {onMounted} from 'vue'
 import {useCaptureSecurityStore} from '../store/captureSecurityStore'
-const props=defineProps<{locked?:boolean}>()
+const props=defineProps<{locked?:boolean; privateView?:boolean}>()
 const emit=defineEmits<{removed:[]}>()
 const security=useCaptureSecurityStore()
 onMounted(()=>void security.refresh())
@@ -20,13 +20,13 @@ const remove=async()=>{if(await security.remove())emit('removed')}
   <p v-if="security.removed" class="security-success" role="status">{{ $t('captureSecurity.removed') }}</p>
   <div v-if="security.error" class="guide-error" role="alert">
    <p>{{ $t('captureSecurity.failed') }}</p>
-   <details><summary>{{ $t('guide.technical') }}</summary><p class="break-all">{{ security.error }}</p></details>
+   <details v-if="!props.privateView"><summary>{{ $t('guide.technical') }}</summary><p class="break-all">{{ security.error }}</p></details>
   </div>
   <details><summary>{{ $t('captureSecurity.details') }}</summary>
-   <p>{{ $t('captureSecurity.scope') }}</p><p>{{ $t('captureSecurity.syncHelp') }}</p>
+   <p>{{ $t('captureSecurity.scope') }}</p><p>{{ $t('savedConnection.trustReuse') }}</p>
    <p>{{ $t('captureSecurity.trustLimit') }}</p><p>{{ $t('captureSecurity.removalScope') }}</p>
    <p v-if="security.status?.Certificate"><strong>{{ security.status.Certificate.Name }}</strong><br><code>{{ security.status.Certificate.Thumbprint }}</code></p>
-   <p v-if="security.status?.Certificate">{{ $t('certificate.files') }}<br><code>{{ security.status.Certificate.Directory }}</code></p>
+   <p v-if="!props.privateView && security.status?.Certificate">{{ $t('certificate.files') }}<br><code>{{ security.status.Certificate.Directory }}</code></p>
    <p>{{ $t('captureSecurity.hosts') }}</p><ul><li v-for="host in security.status?.Hosts" :key="host"><code>{{ host }}</code></li></ul>
   </details>
  </section>
