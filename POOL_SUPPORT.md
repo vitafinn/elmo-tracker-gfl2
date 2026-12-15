@@ -14,8 +14,7 @@ drops, not banner averages. With zero five-stars the UI shows a dash, not a zero
 For 80 pulls with a five-star at 60, the completed average is 60 and spending is 80.
 The remaining 20 are active pity until the server-specific end timestamp passes,
 then become expired pity. Missing dates remain unknown, never guessed from inactivity.
-Expiry does not alter imported history. The UI refreshes every 30 seconds and labels
-counters as last-recorded values: sync near closing to confirm the final unused pity.
+Expiry leaves recorded pulls intact. Countdowns update locally. The next banner start or the second after an inclusive end triggers a lineup update, including for hidden categories. Sync near closing to confirm the final unused pity.
 
 Target outcomes are distinct from pity. The first recorded five-star defaults to an
 initial guarantee, assuming complete history. Further results stay unknown, regardless
@@ -31,16 +30,14 @@ the same base odds (75% weapons versus 50% dolls after the initial guarantee).
 The sidebar reads client categories and the selected user's saved history.
 **Hide unused pools** is enabled by default in Settings. It hides categories that
 have no saved records and no potentially available banner. Categories with saved
-pulls or unclear banner dates remain visible. The undated Standard Weapon entry
-for Procurement #2 (banner 1101) is a known placeholder and stays in **Show all pools**.
-If the client banner table is unavailable, the sidebar shows the full category list.
+pulls remain visible. Undated Beginner and Exclusive banners without pulls stay hidden by default, as does the legacy Standard Weapon placeholder (type 2, banner 1101). Use **Show 1 hidden pool** or **Show {count} hidden pools** below the sidebar list to reveal them, then **Hide unused pools** to restore the filter. If every pool is hidden, choose **Show all pools** in the main panel. If the client banner table is unavailable, the sidebar keeps ordinary categories visible and uses saved banner IDs for starter and Reunion histories.
 Unknown positive API categories receive numeric labels and neutral record colours. Table parsing
 supports current and legacy layouts and reads server-specific schedule fields 7/8
 for expiry. Item metadata also reads both layouts so current dolls and weapons
 keep their rarity, copy statistics, and signature weapon links.
 
 **All recorded pulls** lists every saved result for the selected pool, newest first,
-with 50 results per page. Search uses the available item names or the item ID.
+with a default of 50 results per page. List, Cards and Grid remember 25, 50, 100 or 200 separately. A manual **Load more** appends another page. Search uses the available item names or the item ID.
 The five-star view is the default for regular procurement pools. Saved pulls with
 unknown rarity still count toward the total. If one could have reset pity, the app
 marks the affected sequence, pity, or acquisition cost as estimated.
@@ -50,6 +47,12 @@ read-only installed-client tests; ELMOBEACON_TEST_DB enables a read-only history
 Generate Wails bindings with wails generate module before building the frontend when
 Go response types change, then use wails build -s to embed the frontend production build.
 
+## Beginner and Exclusive Procurement
+
+The history API returns both as type 5. Banner 4001 is Beginner. Banner 4101 maps to display category −5 for Exclusive. Imports and backups preserve the raw type and banner ID. Each category tracks 50 pulls in total with one first-5★ guarantee. An early drop uses that guarantee. Exclusive always awards the selected doll on a 5★. The eight choices come from the banner roster, and each copy belongs to the banner where it dropped. No 50/50 or rotating-banner pity applies.
+
+A discounted ten-pull costs eight tickets. The return data cannot establish purchase method, all previous target changes or whether the start of an otherwise plausible history is missing. Treat progress as a summary of saved records. Invalid metadata, an unidentified starter banner or impossible totals make progress uncertain.
+
 ## Targeted Procurement and Military Upgrade
 
 The active banners show their featured doll or weapon when the game tables have its name. Targeted Procurement shares one recorded 80-pull counter across its ordinary limited doll banners. Military Upgrade has a separate shared 70-pull counter for its ordinary limited weapon banners. A recorded 5★ resets its category's counter. The targeted doll guarantee after an off-rate 5★ also carries across ordinary Targeted Procurement banners. A countdown uses the server's listed end time. [GFL2 pity rules](https://gametora.com/gfl2/faq#does-the-pity-carry-over-to-the-next-limited-banner)
@@ -57,6 +60,8 @@ The active banners show their featured doll or weapon when the game tables have 
 ### Historical international rotations
 
 Use the full saved ID, category, server and pull date. Prefer an applicable installed banner. `handler/limited_banners.go` retains 12 launch rotations from December 2024 through February 6, 2025. The [original ID list](https://github.com/MatchaCabin/gf2gacha#卡池信息) helped identify the prefix pattern. The [international catalog](https://github.com/Alb11747/GFL2PullTracker/blob/HEAD/backend/banner_rules.json) transcribes [EXILIUM Tracker metadata](https://exilium.xyz/_next/static/chunks/6324-910555260e1a45e7.js). The published data file had SHA-256 `66dbaabc637bd03daf5d1cf5c78e40935bfeadfc2abc5f54ec5ae59c5a6821d8`. All 12 pool, type and featured-item triples were checked against it. Calendar-day windows are matching guards only. The catalog documents US coverage. Using the launch IDs on other supported international servers assumes the same regional ID convention as the current tables. No automatic prefix stripping or China fallback.
+
+The original Targeted Procurement rotations show **Tololo β** (103001), **Daiyan α** (106001) and **Mosin-Nagant β** (1019001). The English titles and original banner list supply the Targeted suffixes. The paired Military Upgrade rotations append **β** to the localized featured weapon name for Tololo (102001, item 11038) and Mosin-Nagant (1020001, item 10333), and **α** for Daiyan (105001, item 11053). The full banner ID, category, featured item, supported region and original date must match. Every pull in a matching rotation uses that banner label, including off-banner rewards. Later uses of the same IDs keep their ordinary names. The suffix affects display only.
 
 `handler/limited_archive.go` preserves 184 later rotations for offline history. The six installed regional GachaData tables agreed on IDs, categories and featured items. Start and end times use the observed offsets from the intl table. Neither archive adds banners to the active lineup or changes a stored pull. Recheck the dates and region if updating these facts.
 

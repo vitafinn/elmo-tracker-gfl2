@@ -6,26 +6,96 @@ Elmo Tracker is a Windows pull tracker for **Girls’ Frontline 2: Exilium (GFL2
 
 Under **Assets**, choose the Windows ZIP named `ElmoTracker-<version>-windows-x64.zip`.
 
-![Demo dashboard showing total pulls, current pity, rarity breakdown, and pull history](docs/images/overview.png)
+![Targeted Procurement showing current pity and the five most recent 5★ rewards](docs/images/overview.png)
+
+*All examples use a fictional account and simulated pulls. Expand a section to see the screenshots.*
 
 <details>
-<summary>More screenshots (demo data)</summary>
+<summary>Browse the same five pulls three ways</summary>
 
-![Copy cost breakdown showing pulls spent on doll copies and signature weapon copies](docs/images/copy-costs.png)
+Cards show the reward, date and pulls to each 5★ together.
 
-*Pulls spent on a doll and its signature weapon, including recorded losses.*
+![Cards show the reward, date and pulls to each 5★ together](docs/images/history-cards.png)
 
-![Milestone chart showing a recorded V6R1 cost of 582 pulls against a reference median of 613](docs/images/luck-comparison.png)
+List lines up dates, results and pull counts for comparison.
 
-*Compare a doll and weapon milestone with the reference chart.*
+![List lines up dates, results and pull counts for comparison](docs/images/history-list.png)
 
-![Outfit season summary and access records with the main outfit unlocked on access eight](docs/images/outfit-history.png)
+Grid puts the pull count on each portrait. Resize portraits or hide names from the control beside Grid.
 
-*Procured Outfit rewards by season.*
+![Grid puts the pull count on each portrait](docs/images/history-grid.png)
 
-![Review account screen showing example account IDs and a confirmation checkbox](docs/images/import-records.png)
+Jump to a page or change how many records you see at once.
 
-*Account review before import, using synthetic IDs.*
+![Jump to a page or change how many records you see at once](docs/images/history-pages.png)
+
+</details>
+
+<details>
+<summary>See why one copy cost 123 pulls</summary>
+
+Qiongjiu arrived after 64 pulls. The next 59 brought Makiatto, so this copy cost 123 pulls.
+
+![Qiongjiu arrived after 64 pulls](docs/images/copy-costs.png)
+
+The first Makiatto took 67 pulls. The second cost 123, bringing the total to 190. The chart shows where that total falls for two copies.
+
+![Compare the cost of a milestone with the reference chart](docs/images/luck-comparison.png)
+
+The distribution counts each 5★ separately. The two pulls above fall into the 61–70 and 51–60 groups.
+
+![The distribution counts each 5★ separately](docs/images/pull-distribution.png)
+
+</details>
+
+<details>
+<summary>Check Standard results and compare banners</summary>
+
+In **Detailed**, expand **By selected target**. Here, two wins and two misses give a 50% win rate. The other five results stay out of the calculation.
+
+![In Detailed, expand By selected target to see which choices led to wins, misses or guarantees](docs/images/standard.png)
+
+Choose the target you had selected for that 5★. If you’re unsure, leave it unknown.
+
+![Choose the target you had selected for that 5★](docs/images/review.png)
+
+Tololo arrived on pull 18, using the first guarantee. After a change of target, Qiongjiu arrived 23 pulls later. Both count toward the same 50-pull limit.
+
+![An early 5★ satisfies the first guarantee](docs/images/exclusive.png)
+
+Compare Custom or Reunion periods, then pick one to see its pulls.
+
+![Compare Custom or Reunion periods, then pick one to see its pulls](docs/images/custom-periods.png)
+
+</details>
+
+<details>
+<summary>Browse Mystery Box and Outfit rewards</summary>
+
+Check when you got each copy of Peritya and how many pulls separated them.
+
+![Check when you got each copy of Peritya and how many pulls separated them](docs/images/mystery-box.png)
+
+The two gaps between Peritya copies were 151 and 225 pulls. Compare the last 100 or 500 pulls with your full history.
+
+![Mystery Box drop rates, pulls between Peritya copies and monthly history](docs/images/mystery-box-stats.png)
+
+Open a season to see the featured outfit and the rewards you collected along the way.
+
+![Open a season to see the featured outfit and the rewards you collected along the way](docs/images/outfit-history.png)
+
+</details>
+
+<details>
+<summary>Adjust the appearance and see where imports start</summary>
+
+Preview the palette, spacing and portrait options before applying them.
+
+![Preview the palette, spacing and portrait options before applying them](docs/images/appearance.png)
+
+Start an import with your in-game UID. The field is empty in this demo.
+
+![Start an import with your in-game UID](docs/images/import-records.png)
 
 </details>
 
@@ -56,24 +126,24 @@ For later imports, select **Update pull history** again. After a successful impo
 
 ## Explore your history
 
-- **Review a 5★ after importing.** On Standard, choose the doll or weapon you were aiming for. Elmo uses the surrounding pulls to work out whether you won the 50/50, missed or used a guarantee. If the result is uncertain and you know you won by chance, choose **Save as a 50/50 win** for that pull. On Custom and Reunion, choose the result you remember. If you’re unsure, leave it unknown. Your review only affects Elmo’s history and statistics. It leaves your pity and the game unchanged.
-- **Choose how to browse.** Next to **Filters**, choose **Cards** for pull details, **List** to compare results in columns, or **Grid** to scan rewards and pull counts. New installations start in Cards. Changing layout keeps your filters and page.
-- **Browse by portrait.** Doll portraits and weapon icons are built in and work offline. In **Grid**, use the size button to resize pictures or hide names. Rewards without a picture still show a name or item ID. Try **Comfortable** or **Compact** spacing in **Settings → Appearance**.
-- **Compare your 5★ pulls.** A longer timing bar means it took more pulls to reach that 5★. Expand **5★ pull distribution** to see how often you got a 5★ in each ten-pull range across the category’s saved history. The chart skips unreliable counts.
-- **Open a pull.** Select a reward to see the copy you opened, its date and the pulls it took. When a loss is linked, you can see how it contributes to the total. **Review** lets you correct an eligible result. Use **Jump to history** and **Back to overview** to move around without losing your place.
-- **Review an import.** Check the new 5★ names and 4★ counts, then use **View new pulls** to browse that import. Closing the result clears the temporary list.
-- **Find a pull.** Open a banner or filter your history by date, rarity and outcome. Search across pools in the selected account and export every matching page to CSV. The 5★ timeline shows recorded pull counts for the current pool. Filters leave current pity unchanged.
-- **Manage your accounts.** In **Settings → Data**, check the database location, edit nicknames or export a private JSON backup. A single-account restore replaces the matching UID and server or adds it. A full restore replaces all local accounts and history after confirmation. See [backups and transfers](docs/GUIDE.md#backups-and-transfers).
-- **Compare Custom and Reunion banners.** In any of the four categories, open **Choose a banner** above the search box to compare periods. Pick a row to see its pulls. **All banners** brings back the whole category and keeps your search. Each period has its own pity counter that expires when the banner ends.
-- **Doll and signature weapon costs.** Open **View copies & pull costs** for pulls spent per copy, including preceding losses and combined costs such as V6R1 and V6R6 where the records support them.
-- **Pull timing and luck.** See whether a five-star arrived early or late. Compare the recorded cost of a milestone such as V6R1 with an approximate reference chart.
-- **Mystery Box.** See recorded pulls since your last Peritya, expand copy dates and gaps, or open **Drops by reward** to see the saved pulls and estimated resources for a date range.
-- **Outfit rewards.** Search across seasons by reward, season or doll name. Filter by category or jump to the pull that unlocked the main outfit.
+**Find a pull.** Open a banner or search across pools in the selected account. Filter by date, rarity or outcome. CSV export includes all matching pages. Your current pity stays the same when you filter the list.
+
+**Pick a layout.** Cards is the default. List, Cards and Grid each remember a page size of 25, 50, 100 or 200. Use the controls above or below long histories to jump to a page, or choose **Load more** to keep reading below the current results. Portraits work offline. If an image is missing, the name or item ID stays visible.
+
+**Review a 5★.** On Standard, record the doll or weapon you selected. Elmo uses the surrounding results to distinguish wins, misses and guarantees. Only confirmed chance results count toward the 50/50 rate. On Custom and Reunion, choose the outcome you remember. You can leave any uncertain result unknown. These edits stay in Elmo.
+
+**Choose when to show Review.** Under **Settings → Appearance → Review buttons**, choose **Always show**, **Unresolved pulls only** (the default) or **Hide**. You can still review eligible pulls from their details.
+
+**Check your progress.** Beginner and Exclusive have separate 50-pull limits. Each guarantees a first 5★ by pull 50. Exclusive gives the selected doll whenever you get a 5★. Custom and Reunion counters expire separately at the end of each period. Historical labels such as Tololo β identify the original banner and leave pity unchanged.
+
+**Keep a backup.** In **Settings → Data**, export a private JSON backup before moving computers or restoring history. A single-account restore replaces the matching UID and server or adds it. A full restore replaces all accounts and history after confirmation.
+
+[Detailed guide](docs/GUIDE.md#banner-targets-and-history) · [Backups and transfers](docs/GUIDE.md#backups-and-transfers)
 
 ## Maintenance and credits
 
 Elmo Tracker is an independently maintained fork of [ElmoBeacon](https://github.com/MatchaCabin/ElmoBeacon), focused on reliable imports, readable statistics, and game compatibility. The interface supports English, Japanese, Korean, Simplified Chinese and Traditional Chinese.
 
-Original code and copyright notices are retained under [GPL v3](LICENSE). Release downloads include corresponding source. Chart by 一棵平衡树. English translation by DiggusDBickus. Doll portraits and weapon icons are adapted from the MccWiki [doll gallery](https://gf2.mcc.wiki/doll) and [weapon gallery](https://gf2.mcc.wiki/weapon). Game names and artwork belong to their respective owners and are excluded from the code license.
+Original code and copyright notices are retained under [GPL v3](LICENSE). Release downloads include corresponding source. Chart by 一棵平衡树. English translation by DiggusDBickus. Doll portraits and weapon icons are adapted from [Dandegate](https://dandegate.net/) and [MccWiki](https://gf2.mcc.wiki/). Game names and artwork belong to their respective owners and are excluded from the code license.
 
 [Build instructions](docs/GUIDE.md#develop-and-build) · [Security](SECURITY.md)

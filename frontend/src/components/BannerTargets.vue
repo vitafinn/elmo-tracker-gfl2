@@ -47,7 +47,7 @@ function timing(banner: BannerTarget, status: string) {
       </summary>
       <div class="roster-list">
         <article v-for="{banner, status} in rows" :key="banner.bannerId">
-          <header v-if="poolType !== STANDARD_TARGET_POOL || rows.length > 1 || status !== 'active' || banner.endTime > 0">
+          <header v-if="poolType !== -5 && (poolType !== STANDARD_TARGET_POOL || rows.length > 1 || status !== 'active' || banner.endTime > 0)">
             <strong>{{ banner.name || t('bannerTargets.bannerId', {id: banner.bannerId}) }}</strong>
             <span v-if="timing(banner, status)" class="muted">{{ timing(banner, status) }}</span>
           </header>

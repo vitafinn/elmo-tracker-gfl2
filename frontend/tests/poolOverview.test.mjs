@@ -11,6 +11,8 @@ import {pullReviewMessages} from '../src/i18n/pullReview.ts'
 import {bannerPeriodsMessages} from '../src/i18n/bannerPeriods.ts'
 import {historyLayoutMessages} from '../src/i18n/historyLayout.ts'
 import en from '../src/i18n/en.ts'
+import * as poolSummaries from '../src/utils/poolSummaries.ts'
+import {poolSummaryMessages} from '../src/i18n/poolSummaries.ts'
 import * as luck from '../src/utils/luck.ts'
 import * as reviewUtils from '../src/utils/pullReview.ts'
 import * as targetUtils from '../src/utils/bannerTargets.ts'
@@ -88,7 +90,8 @@ function overviewFixture(detailed, known, poolType = 1, reviewed = false, option
   const t = (key, params = {}) => {
     if (key === `gacha.type.${poolType}`) return bannerName
     const [group, label] = key.split('.')
-    const message = group === 'bannerTargets' ? bannerTargetsMessages.en.bannerTargets[label]
+    const message = ['standard','starter'].includes(group) ? poolSummaryMessages.en[group][label]
+      : group === 'bannerTargets' ? bannerTargetsMessages.en.bannerTargets[label]
       : group === 'bannerPeriods' ? bannerPeriodsMessages[options.locale ?? 'en'].bannerPeriods[label]
       : group === 'pullReview' ? pullReviewMessages[options.locale ?? 'en'].pullReview[label]
       : group === 'historyLayout' ? historyLayoutMessages[options.locale ?? 'en'].historyLayout[label]
@@ -98,6 +101,8 @@ function overviewFixture(detailed, known, poolType = 1, reviewed = false, option
   const modules = {
     vue: options.vue ?? Vue,
     '../utils/luck': luck,
+    '../utils/poolSummaries': poolSummaries,
+    '../i18n/poolSummaries': {poolSummaryMessages},
     '../utils/pullReview': reviewUtils,
     '../utils/bannerTargets': targetUtils,
     '../../wailsjs/go/handler/App': {
@@ -137,7 +142,7 @@ function overviewFixture(detailed, known, poolType = 1, reviewed = false, option
   }}
   modules['./RewardIcon.vue'] = rewardIconModule(modules.vue, options.assets)
   modules['./GridPortraitControl.vue'] = {default: () => Vue.h('button', {'data-portrait-control': ''})}
-  for (const name of ['PullTiming', 'PoolHeadline', 'RecordSearch', 'PoolStatistic', 'SelectorStats', 'BannerTargets']) {
+  for (const name of ['PullTiming', 'PoolHeadline', 'RecordSearch', 'PoolStatistic', 'SelectorStats', 'BannerTargets', 'StandardStats', 'StarterSummary']) {
     modules[`./${name}.vue`] = {default: compile(name, modules)}
   }
   if (options.dialog) modules['./CharacterDetails.vue'] = {default: options.dialog}
@@ -516,7 +521,13 @@ test('Grid shows timing-colored sequences and separate outcomes, preserving fall
   assert.match(standard[2], /class="timing-tile-count timing-veryLate">71<\/span>/)
   assert.match(standard[0], /copy-name/)
   assert.match(standard[0], /pull-date/)
-  for (const args of [[1, {...options, crossPool: true}], [5, options]]) {
+  for (const pool of [5,-5]) {
+    const starter = await renderOverview(null, false, pool, false, options)
+    assert.match(starter, /starter-summary/)
+    assert.match(timelineTable(starter), /timing-tile-count timing-unknown">18/)
+    assert.doesNotMatch(starter, /timing-early|timing-late|Review<\/button>|data-distribution/)
+  }
+  for (const args of [[1, {...options, crossPool: true}]]) {
     const other = await renderOverview(null, false, args[0], false, args[1])
     assert.doesNotMatch(timelineTable(other), /timing-tile-count/)
   }
@@ -593,7 +604,7 @@ test('Cards associate each featured or off-banner result with its named banner o
 
 test('timing bars show exact sequence counts against the supported banner cap', async () => {
   for (const detailed of [null, 'true']) {
-    for (const [poolType, hard] of [[1,80], [3,80], [6,80], [-6,80], [4,70], [7,70], [-7,70], [5,0]]) {
+    for (const [poolType, hard] of [[1,80], [3,80], [6,80], [-6,80], [4,70], [7,70], [-7,70], [5,0], [-5,0]]) {
       const recordFields = [{Count: 27, AcquisitionCount: 125, ItemType: 20}, {Count: hard},
         {Count: 27, SequenceEstimated: true}, {Count: 81}, {Count: 0}, {Count: poolType === 1 ? undefined : -1}, {Count: 2.5}]
       const rows = tableRows(timelineTable(await renderOverview(detailed, false, poolType, false, {recordFields})))
@@ -610,7 +621,8 @@ test('timing bars show exact sequence counts against the supported banner cap', 
       assert.doesNotMatch(rows[0], /125 pulls/)
       for (const row of rows.slice(2, 7)) assert.doesNotMatch(row, /timing-track/)
       assert.match(rows[2], /timing-count timing-unknown.*≈27 pulls.*timing-badge timing-unknown/s)
-      assert.match(rows[3], /81 pulls.*timing-badge timing-unknown/s)
+      if (hard) assert.match(rows[3], /81 pulls.*timing-badge timing-unknown/s)
+      else assert.doesNotMatch(rows[0], /timing-badge|timing-track/)
       for (const row of rows.slice(4, 6)) assert.match(row, /<td role="cell" class="pull-timing empty-pull-field"><span>—<\/span><\/td>/)
     }
   }
@@ -674,24 +686,35 @@ test('a matched detail record never grants Review to a lower-rarity result', asy
 })
 
 test('Standard displays backend 50/50 wins and attempts below the totals with the roster closed', async () => {
-  const tally = bannerTargetsMessages.en.bannerTargets.winAttempts.replace('{wins}', '2').replace('{attempts}', '3')
   for (const detailed of [null, 'true']) {
     const html = await renderOverview(detailed, false, 1, true)
-    const totals = html.match(/<div class="summary-totals">(?:<div><span>[^<]*<\/span><strong[^>]*>.*?<\/strong><\/div>){3}(<p[^>]*>[^<]*<\/p>)<\/div>/s)
-    assert.equal(totals?.[1], `<p class="detail-note standard-tally">${tally}</p>`)
+    assert.match(html, /class="standard-stats".*?66.7%.*?2 wins \/ 3 attempts/s)
     const roster = html.match(/<details class="roster"><summary>.*?<\/details>/s)[0]
     assert.match(roster, /Synthetic roster target/)
-    assert.ok(html.indexOf(tally) < html.indexOf(roster))
-    assert.ok(!roster.includes(tally))
+    assert.ok(html.indexOf('2 wins / 3 attempts') < html.indexOf(roster))
+    assert.equal(html.includes('By selected target'), Boolean(detailed))
+    assert.ok(!roster.includes('2 wins / 3 attempts'))
   }
-  assert.doesNotMatch(await renderOverview(null, false), /class="detail-note standard-tally"/)
+  assert.doesNotMatch(await renderOverview(null, false), /0%<\/strong>.*?0 wins \/ 0 attempts/)
+})
+
+test('review preference only changes the shortcut and keeps details and result labels', async () => {
+  for (const layout of ['list','cards','grid']) {
+    for (const [mode, count] of [['always',5],['unresolved',4],['hidden',0]]) {
+      const html = await renderOverview(null, true, 1, true, {preferences:new Map([['workspace.historyLayout',layout]]),theme:{reviewButtons:mode}})
+      const table = timelineTable(html)
+      assert.equal((table.match(/>Review<\/button>/g) ?? []).length, count)
+      assert.equal((table.match(/data-pull-trigger/g) ?? []).length, 9)
+      assert.match(table, /result-loss/)
+    }
+  }
 })
 
 test('Custom and Reunion timeline review stays available with and without a roster', async () => {
   for (const detailed of [null, 'true']) {
     for (const poolType of [6,7,-6,-7]) {
       for (const roster of [false,true]) {
-        const html = await renderOverview(detailed, false, poolType, roster)
+        const html = await renderOverview(detailed, false, poolType, roster, {theme:{reviewButtons:'always'}})
         const table = timelineTable(html)
         const reviewCells = [...table.matchAll(/<td role="cell" class="outcome-column">(.*?)<\/td>/gs)]
         assert.equal(reviewCells.length, 9)
@@ -784,7 +807,7 @@ test('the Compact Standard list groups pity and totals and removes repeated fiel
   assert.match(html, /summary-totals.*558.*9.*62/s)
   assert.equal(table.match(/<th /g).length, 3)
   assert.equal(table.match(/class="reward-details"/g).length, 9)
-  assert.equal(table.match(/<tr role="row" class="pull-row">/g).length, 9)
+  assert.equal(table.match(/<tr role="row" tabindex="-1" class="pull-row">/g).length, 9)
   assert.equal(table.match(/data-pull-trigger/g).length, 9)
   assert.match(html, /class="recorded-table history-list" tabindex="0" role="region"/)
   const radios = [...html.matchAll(/<input[^>]*name="workspace-data-view"[^>]*>/g)].map(match => match[0])
@@ -818,11 +841,11 @@ test('the detailed view recovers extra stats, IDs and dated outcomes without los
 
 test('Custom and Reunion show secondary stats directly in Detailed and reserve Calculation details for copy', async () => {
   for (const poolType of [6, 7, -6, -7]) {
-    const summary = await renderOverview(null, false, poolType)
-    const detailed = await renderOverview('true', false, poolType)
+    const summary = await renderOverview(null, false, poolType, false, {theme:{reviewButtons:'always'}})
+    const detailed = await renderOverview('true', false, poolType, false, {theme:{reviewButtons:'always'}})
     assert.doesNotMatch(summary, /selector-secondary/)
     const table = timelineTable(summary)
-    assert.equal((table.match(/<tr role="row" class="pull-row">/g) ?? []).length, 8)
+    assert.equal((table.match(/<tr role="row" tabindex="-1" class="pull-row">/g) ?? []).length, 8)
     assert.equal((table.match(/data-pull-trigger/g) ?? []).length, 8)
     assert.match(detailed, /selector-secondary.*?rank4Data.*?selector.expired.*?<details class="help-panel">/s)
     for (const html of [summary, detailed]) {

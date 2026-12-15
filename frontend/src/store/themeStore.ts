@@ -11,6 +11,9 @@ export const portraitSizeMax = 160
 export const portraitSizeStep = 4
 export const defaultPortraitSize = 96
 export const defaultShowPortraitNames = true
+export const reviewButtonModes = ['always', 'unresolved', 'hidden'] as const
+export type ReviewButtonMode = typeof reviewButtonModes[number]
+export const defaultReviewButtons = 'unresolved'
 
 export function getAppearance(mode: string | null) {
   const migrated = mode === 'slate' ? 'midnight' : mode
@@ -61,11 +64,13 @@ export const useThemeStore = defineStore('theme', () => {
   const savedShowPortraitNames = readPreference('showPortraitNames')
   const showPortraitNames = ref(savedShowPortraitNames === 'false' ? false : defaultShowPortraitNames)
   const hideUnusedPools = ref(readPreference('hideUnusedPools') !== 'false')
+  const savedReviewButtons = readPreference('reviewButtons')
+  const reviewButtons = ref(reviewButtonModes.find(mode => mode === savedReviewButtons) ?? defaultReviewButtons)
 
   if (savedAppearance === 'slate') writePreference('appearance', appearance.value)
 
   function updateHideUnusedPools(hide: boolean) {
-    localStorage.setItem('hideUnusedPools', String(hide))
+    writePreference('hideUnusedPools', String(hide))
     hideUnusedPools.value = hide
   }
 
@@ -90,13 +95,17 @@ export const useThemeStore = defineStore('theme', () => {
   }
 
   function updateAppearance(mode: string, size: string, spacing = density.value, accentMode = accent.value,
-    portrait?: number, showNames?: boolean) {
+    portrait?: number, showNames?: boolean, reviewMode?: ReviewButtonMode) {
     appearance.value = getAppearance(mode)
     textSize.value = getTextSize(size)
     density.value = getDensity(spacing)
     accent.value = getAccent(accentMode)
     if (portrait !== undefined) setPortraitSize(portrait)
     if (showNames !== undefined) setPortraitNames(showNames)
+    if (reviewMode !== undefined) {
+      reviewButtons.value = reviewMode
+      writePreference('reviewButtons', reviewMode)
+    }
     localStorage.setItem('appearance', appearance.value)
     localStorage.setItem('textSize', textSize.value)
     localStorage.setItem('appearanceDensity', density.value)
@@ -124,5 +133,5 @@ export const useThemeStore = defineStore('theme', () => {
 
   apply()
   return {gradientFrom, gradientTo, customFrame, appearance, textSize, density, accent, hideUnusedPools,
-    portraitSize, showPortraitNames, setPortraitSize, setPortraitNames, updateTheme, resetFrame, updateAppearance, updateHideUnusedPools}
+    portraitSize, showPortraitNames, reviewButtons, setPortraitSize, setPortraitNames, updateTheme, resetFrame, updateAppearance, updateHideUnusedPools}
 })

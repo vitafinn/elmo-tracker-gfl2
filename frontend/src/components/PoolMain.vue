@@ -4,7 +4,9 @@ import RecordSearch from './RecordSearch.vue';
 import {readPreference, writePreference} from '../utils/workspacePreferences'
 import BannerTargets from './BannerTargets.vue';
 import PullDistribution from './PullDistribution.vue';
-import {bannerTargetsMessages} from '../i18n/bannerTargets';
+import StandardStats from './StandardStats.vue'
+import StarterSummary from './StarterSummary.vue'
+import HistoryPager from './HistoryPager.vue'
 import {ClipboardSetText} from '../../wailsjs/runtime/runtime';
 import {useRecordedPulls} from '../utils/recordSearch';
 import {GetBannerTargets, GetItemHistory} from '../../wailsjs/go/handler/App';
@@ -39,6 +41,13 @@ const portraitSize = computed(() => hasBundledRewardArtwork ? theme.portraitSize
 const showPortraitNames = computed(() => hasBundledRewardArtwork && theme.showPortraitNames)
 const compact = computed(() => theme.density === 'compact')
 const emit = defineEmits<{ 'show-all-pools': [] }>()
+const poolRecovery = ref<HTMLButtonElement>()
+
+defineExpose({focusPoolRecovery() {
+  if (!poolRecovery.value) return false
+  poolRecovery.value.focus({preventScroll: true})
+  return true
+}})
 const selection = ref<{record: handler.DisplayRecord; review: boolean} | null>(null)
 let detailTrigger: HTMLElement | undefined
 let remoteRequest: {trigger: HTMLElement} | undefined
@@ -68,6 +77,7 @@ const historyLayout = ref<typeof historyLayouts[number]>(savedLayout === 'list' 
 watch(historyLayout, value => writePreference(historyLayoutPreference, value))
 const filtersOpen = ref(false)
 const standard = computed(() => poolStore.poolType === 1)
+const starter = computed(() => poolStore.poolType === 5 || poolStore.poolType === -5)
 const isDarkwinterUS = computed(() => users.userList?.find(entry => entry.id === users.userId)?.server === 'us')
 const isMysteryBox = computed(() => poolStore.poolType === 8)
 const history = ref<{view: HistoryView; banner?: BannerFilter; reward?: RewardFilter; dateRange?: MysteryBoxRange; boxTier?: 5}>({view: isMysteryBox.value ? 'dolls' : 'fiveStar'})
@@ -126,12 +136,18 @@ const searchAcross = computed(() => acrossPools.value || poolStore.poolType === 
 const periodScope = computed(() => isSelector.value && !searchAcross.value && !!poolStore.poolInfo)
 const canChangeLayout = computed(() => searchAcross.value || (!isMysteryBox.value && !isOutfit.value))
 const activeLayout = computed(() => canChangeLayout.value ? historyLayout.value : 'list')
+const pageSizes = [25, 50, 100, 200]
+function readPageSize(layout: string) {
+  const size = Number(readPreference('workspace.pageSize.' + layout))
+  return pageSizes.includes(size) ? size : 50
+}
+const pageSize = ref(readPageSize(activeLayout.value))
 const cards = computed(() => activeLayout.value === 'cards')
 const grid = computed(() => activeLayout.value === 'grid')
 const timeline = computed(() => !isMysteryBox.value && !isOutfit.value && poolStore.poolType !== undefined && !showAll.value)
 const sharedTimingCap = computed(() => compact.value && activeLayout.value === 'list' && timeline.value && !searchAcross.value
   ? timingEstimate(poolStore.poolType ?? 0, 1)?.hard : undefined)
-const filter = computed<Omit<HistoryFilter, 'query'> | undefined>(() => {
+const filter = computed<Omit<HistoryFilter, 'query' | 'pageSize'> | undefined>(() => {
   if (!dateBounds.value) return
   const preset = historyDateRange.value
   return {
@@ -145,8 +161,9 @@ const scope = computed(() => {
   if (!userId || !historyAvailable.value || (isMysteryBox.value && !boxAllVisited.value) || !filter.value) return
   return {userId, poolType: filter.value.poolType, locale: locale.value, filter: filter.value}
 })
-const {query:allQuery,page,result,state,retry} = useRecordedPulls(scope, (userId, _poolType, search, requestedPage) =>
-  getFilteredHistory(userId, {...scope.value!.filter, query:search}, requestedPage))
+const {query:allQuery,page,result,state,retry,append,appendFailed,nextPage} = useRecordedPulls(scope,
+  (userId, _poolType, search, requestedPage, current, size) =>
+    getFilteredHistory(userId, {...current.filter, pageSize:size, query:search}, requestedPage), pageSize)
 type TargetSnapshot = {banners: BannerTarget[]; state: 'loading' | 'ready' | 'failed'}
 const targetSnapshots = shallowRef(new Map<number, TargetSnapshot>())
 const reviewCatalog = shallowRef<ReviewCatalog>(new Map())
@@ -186,10 +203,18 @@ watch([() => users.userId, () => poolStore.poolType, locale, () => users.history
   targetSnapshots.value = new Map()
 }, {flush: 'sync'})
 onScopeDispose(() => { targetRevision++; targetRequests.clear(); remoteRequest = undefined })
-watch(() => poolStore.poolInfo?.totalCount, (count, previous) => {
+// A new Custom or Reunion period can add targets before anyone pulls.
+// Refresh the roster independently of history and supersede pre-opening requests.
+const rosterPeriods = computed(() => isSelector.value && poolStore.poolInfo
+  ? (poolStore.poolInfo.bannerPeriods ?? []).map(period => `${period.id}:${period.status}`).join(',')
+  : undefined)
+watch([() => poolStore.poolInfo?.totalCount, rosterPeriods], ([count, periods], [previous, previousPeriods]) => {
   if (count === undefined || previous === undefined) return
+  const changed = periods !== undefined && previousPeriods !== undefined && periods !== previousPeriods
   for (const type of targetSnapshots.value.keys()) {
-    if (!targetRequests.has(type)) void loadTargets(type, true)
+    if ((changed && type === poolStore.poolType) || (count !== previous && !targetRequests.has(type))) {
+      void loadTargets(type, true)
+    }
   }
 })
 watch([() => poolStore.poolType, () => users.userId, () => users.historyCheckRevision, locale,
@@ -217,7 +242,7 @@ async function refreshBannerTargetResults(userId: number, type: number, requireC
   const previousInfo = poolStore.poolInfo ?? poolStore.outfitInfo
   const [catalog, stats] = await Promise.allSettled([loadTargets(type, true), poolStore.updatePoolInfo(true)])
   if (revision !== targetRevision || users.userId !== userId) return false
-  if (poolStore.poolType === undefined && scope.value) retry()
+  if (scope.value) retry()
   const statsReady = stats.status === 'fulfilled' && !poolStore.loadError &&
     (poolStore.poolType === undefined || (poolStore.poolInfo ?? poolStore.outfitInfo) !== previousInfo)
   return statsReady && (!requireCatalog || (catalog.status === 'fulfilled' && catalog.value))
@@ -277,7 +302,7 @@ const filterCount = computed(() => [acrossPools.value, !periodScope.value && his
 const selectedPeriod = computed(() => periodScope.value && bannerId.value !== undefined
   ? poolStore.poolInfo?.bannerPeriods?.find(period => period.id === bannerId.value) : undefined)
 const showBannerColumn = computed(() => !selectedPeriod.value &&
-  (detailed.value || searchAcross.value || (!standard.value && !history.value.banner)))
+  (detailed.value || searchAcross.value || (!standard.value && !starter.value && !history.value.banner)))
 const hasCardContext = computed(() => cards.value && pagedRows.value.some(row =>
   row.target || row.showIdentifiers || (showBannerColumn.value && !row.resultBanner)))
 const showOutcomeColumn = computed(() => {
@@ -334,7 +359,7 @@ async function exportMatches() {
   exportBusy.value = true
   exportNotice.value = ''
   try {
-    if (await exportFilteredHistory(current.userId, {...current.filter, query:allQuery.value.trim()}) && generation === historyGeneration) {
+    if (await exportFilteredHistory(current.userId, {...current.filter, pageSize:pageSize.value, query:allQuery.value.trim()}) && generation === historyGeneration) {
       exportNotice.value = 'historyFilters.exported'
     }
   } catch {
@@ -423,9 +448,11 @@ function retryFromButton() {
   recordedStatus.value?.focus()
   retry()
 }
-watch([() => poolStore.poolInfo, () => poolStore.poolInfo?.totalCount, () => poolStore.outfitInfo], () => {
-  if (scope.value) retry()
-})
+// Lineup changes and countdown updates do not change historical pulls.
+watch([() => users.historyCheckRevision, () => poolStore.poolInfo?.totalCount ?? poolStore.outfitInfo?.totalCount],
+  ([revision, count], [oldRevision, oldCount]) => {
+    if (scope.value && (revision !== oldRevision || (count !== undefined && oldCount !== undefined && count !== oldCount))) retry()
+  })
 watch([() => users.userId, () => poolStore.poolType], () => {
   detailTrigger = undefined
   boxAllVisited.value = false
@@ -449,14 +476,6 @@ function boxTierNote(pull: handler.RecordedPull & {dropTier?: number}) {
 }
 const formatLocale = computed(() => locale.value === 'kr' ? 'ko' : locale.value)
 const number = computed(() => new Intl.NumberFormat(formatLocale.value))
-const standardTally = computed(() => {
-  const info = poolStore.poolInfo
-  if (!info?.targetAttempts) return ''
-  const messages = bannerTargetsMessages[locale.value as keyof typeof bannerTargetsMessages] ?? bannerTargetsMessages.en
-  return messages.bannerTargets.winAttempts
-    .replace('{wins}', number.value.format(info.targetWins))
-    .replace('{attempts}', number.value.format(info.targetAttempts))
-})
 const pullTime = computed(() => new Intl.DateTimeFormat(formatLocale.value, {timeStyle: 'medium'}))
 const civilDate = computed(() => new Intl.DateTimeFormat(formatLocale.value, {dateStyle: 'medium'}))
 const historyDateLabel = computed(() => historyDateRange.value && mysteryBoxRangeLabel(historyDateRange.value, civilDate.value))
@@ -514,10 +533,40 @@ const range = computed(() => {
   const offset = (current.page - 1) * current.pageSize
   return {start:offset+1,end:offset+current.records.length,total:current.total}
 })
-const showPager = ref(false)
-watch([scope, allQuery], () => { showPager.value = false }, {flush:'sync'})
-watch(result, current => {
-  if (current) showPager.value = current.total > current.pageSize
+const showPager = computed(() => (result.value?.total ?? 0) > 25)
+const historyTable = ref<HTMLElement>()
+const canLoadMore = computed(() => nextPage(result.value) !== undefined && (state.value !== 'error' || appendFailed.value))
+async function loadMore(event: MouseEvent) {
+  const button = event.currentTarget as HTMLButtonElement
+  const {ownerDocument} = button
+  const keyboard = event.detail === 0 && ownerDocument.activeElement === button
+  const added = await append()
+  if (!keyboard || !added) return
+  await nextTick()
+  if (result.value !== added.result || (isMysteryBox.value && !showAll.value) ||
+      (ownerDocument.activeElement !== button && (button.isConnected || ownerDocument.activeElement !== ownerDocument.body))) return
+  const target = added.index === undefined
+    ? recordedStatus.value : historyTable.value?.querySelectorAll<HTMLTableRowElement>('tbody tr')[added.index]
+  target?.focus({preventScroll:true})
+  target?.scrollIntoView({block:'nearest', inline:'nearest'})
+}
+// Keep a visible record anchored when the new size puts it halfway down a page.
+let pendingAnchor: {index: number; top?: number; focus?: boolean} | undefined
+watch([scope, allQuery], () => { pendingAnchor = undefined }, {flush: 'sync'})
+watch(result, async current => {
+  const anchor = pendingAnchor
+  if (!current || !anchor) return
+  pendingAnchor = undefined
+  await nextTick()
+  if (current !== result.value) return
+  if (anchor.focus) {
+    recordedStatus.value?.focus({preventScroll:true})
+    recordedStatus.value?.scrollIntoView({block:'start'})
+  } else if (anchor.top !== undefined) {
+    const row = historyTable.value?.querySelectorAll('tbody tr')[anchor.index - (current.page - 1) * current.pageSize]
+    const main = row?.closest('.dashboard-content')
+    if (row && main) main.scrollTop += row.getBoundingClientRect().top - anchor.top
+  }
 })
 // Several rotations can have the same localized name. Identify that period by its
 // actual opening date, falling back to the banner ID if the date is ambiguous.
@@ -548,7 +597,9 @@ const pagedRows = computed(() => (result.value?.records ?? []).map(pull => {
   const record = pagedDetail(pull)
   const entry = findReviewBanner(reviewCatalog.value, pull.poolType, pull.bannerId, pull.id, pull.itemId)
   const eligible = pull.poolType === 1 && entry && eligibleReviewPull(entry.pull)
-  const reviewable = pull.rank === 5 && !pull.outfitCategory && (eligible || (isSelectorReviewPool(pull.poolType) && isRecordedPullId(pull.id)))
+  const canReview = pull.rank === 5 && !pull.outfitCategory && (eligible || (isSelectorReviewPool(pull.poolType) && isRecordedPullId(pull.id)))
+  const unresolved = !pull.outcome || pull.outcome === 'unknown'
+  const reviewable = canReview && (theme.reviewButtons === 'always' || (theme.reviewButtons !== 'hidden' && unresolved))
   let target = ''
   if (pull.rank === 5 && pull.outcome !== 'beforeSelector' && (pull.poolType === 1 || isSelectorReviewPool(pull.poolType))) {
     if (pull.poolType === 1 && pull.targetId === 0) target = t('pullReview.unselected')
@@ -558,9 +609,9 @@ const pagedRows = computed(() => (result.value?.records ?? []).map(pull => {
   }
   const name = rewardName(pull.name, pull.itemId) || t('recordedPulls.unknownReward')
   const timingCount = timeline.value && !searchAcross.value && record && record.Count > 0 ? record.Count : undefined
-  const gridCount = grid.value && timingCount !== undefined && pull.rank === 5 && timingEstimate(pull.poolType, timingCount)
+  const gridCount = grid.value && timingCount !== undefined && pull.rank === 5 && (starter.value || timingEstimate(pull.poolType, timingCount))
     ? timingCount : undefined
-  const showOutcome = grid.value && pull.rank === 5 || Boolean(reviewable || (pull.outcome && (detailed.value || pull.outcome !== 'unknown' || outcome.value)))
+  const showOutcome = grid.value && pull.rank === 5 && [1,3,4,6,7,-6,-7].includes(pull.poolType) || Boolean(canReview || (pull.outcome && (detailed.value || pull.outcome !== 'unknown' || outcome.value)))
   const resultBanner = cards.value && showBannerColumn.value && !searchAcross.value && !reviewable &&
     (pull.outcome === 'featured' || pull.outcome === 'offBanner') ? pull.bannerName : undefined
   const showIdentifiers = detailed.value || !rewardName(pull.name, pull.itemId)
@@ -630,16 +681,48 @@ function openPagedDetails(event: MouseEvent, pull: HistoryPull, record?: handler
   if (record) openDetails(record, trigger)
   else if (hasRemoteDetails(pull)) void openRemoteDetails(pull, trigger)
 }
-const canGoBack = computed(() => Boolean(range.value && (result.value?.page ?? 1) > 1))
-const canGoForward = computed(() => Boolean(range.value && range.value.end < range.value.total))
-function turnPage(step: -1 | 1, event: MouseEvent) {
-  if (!(step < 0 ? canGoBack.value : canGoForward.value) || !result.value) return
-  page.value = result.value.page + step
-  if (event.detail > 0) recordedStatus.value?.scrollIntoView({block:'nearest'})
+function turnPage(requested: number) {
+  const current = result.value
+  if (!current || state.value === 'loading' || !Number.isInteger(requested) || requested < 1 ||
+      requested > Math.ceil(current.total / current.pageSize) || requested === current.page) return
+  pendingAnchor = {index: (requested - 1) * current.pageSize, focus:true}
+  if (page.value === requested) retry()
+  else page.value = requested
 }
+function changePageSize(size: number) {
+  if (size === pageSize.value || !pageSizes.includes(size)) return
+  const current = result.value
+  const rows = historyTable.value?.querySelectorAll('tbody tr')
+  const main = historyTable.value?.closest('.dashboard-content')
+  let index = current ? (current.page - 1) * current.pageSize : (page.value - 1) * pageSize.value
+  let top: number | undefined
+  if (main && rows && current) {
+    const bounds = main.getBoundingClientRect()
+    const visible = Array.from(rows).findIndex(row => {
+      const rect = row.getBoundingClientRect()
+      return rect.bottom > bounds.top && rect.top < bounds.bottom
+    })
+    if (visible >= 0) {
+      top = rows[visible].getBoundingClientRect().top
+      index += visible
+    }
+  }
+  pageSize.value = size
+  pendingAnchor = {index, top}
+  const next = Math.floor(index / size) + 1
+  if (page.value === next) retry()
+  else page.value = next
+}
+function savePageSize(size: number) {
+  if (!pageSizes.includes(size)) return
+  writePreference('workspace.pageSize.' + activeLayout.value, String(size))
+  changePageSize(size)
+}
+watch(activeLayout, layout => changePageSize(readPageSize(layout)), {flush:'sync'})
 
 function gridTiming(pool: number, count: number, estimated?: boolean) {
   const pulls = t('guide.pulls', {count: (estimated ? '≈' : '') + number.value.format(count)})
+  if (Math.abs(pool) === 5) return pulls
   return pulls + ' · ' + (estimated ? t('uncertainty.timing') : t('luck.' + timingEstimate(pool, count)?.band))
 }
 </script>
@@ -667,15 +750,16 @@ function gridTiming(pool: number, count: number, estimated?: boolean) {
         </label>
       </fieldset>
     </header>
-    <PoolHeadline v-if="users.userId && poolStore.poolType !== undefined && poolStore.poolInfo" :pool-type="poolStore.poolType" :info="poolStore.poolInfo"
+    <StarterSummary v-if="starter && users.userId && poolStore.poolInfo && poolStore.poolType !== undefined" :pool-type="poolStore.poolType" :info="poolStore.poolInfo" :detailed="detailed"/>
+    <PoolHeadline v-else-if="users.userId && poolStore.poolType !== undefined && poolStore.poolInfo" :pool-type="poolStore.poolType" :info="poolStore.poolInfo"
       @view-banner="viewBanner" @view-pull="openDetails">
       <template v-if="standard && poolStore.poolInfo" #totals>
         <div class="summary-totals">
           <div><span>{{ t('gacha.statistic.totalCount') }}</span><strong>{{ number.format(poolStore.poolInfo.totalCount) }}</strong></div>
           <div><span>{{ t('gacha.statistic.rank5Data') }}</span><strong data-rarity="5">{{ number.format(poolStore.poolInfo.rank5Count) }} <small v-if="detailed">{{ ratio(poolStore.poolInfo.rank5Count, poolStore.poolInfo.totalCount) }}</small></strong></div>
           <div><span>{{ t('selector.average') }}</span><strong>{{ summary?.average }}</strong></div>
-          <p v-if="standardTally" class="detail-note standard-tally">{{ standardTally }}</p>
         </div>
+        <StandardStats :info="poolStore.poolInfo" :detailed="detailed" :banners="rosterSnapshot?.banners ?? []"/>
         <div v-if="detailed" class="summary-extra">
           <span>{{ t('selector.spent') }} <strong>{{ summary?.spent }}</strong></span>
           <span v-for="[stars, count] in [[4,poolStore.poolInfo.rank4Count], [3,poolStore.poolInfo.rank3Count]]" :key="stars">
@@ -692,8 +776,8 @@ function gridTiming(pool: number, count: number, estimated?: boolean) {
     <OutfitStats v-if="poolStore.outfitInfo" :key="`${users.userId}:${poolStore.poolType}`" :info="poolStore.outfitInfo"/>
     <template v-else-if="poolStore.poolInfo">
       <p v-if="!poolStore.poolInfo.totalCount" class="help-panel">{{ $t('guide.noRecords') }}</p>
-      <p v-else-if="!isMysteryBox && !poolStore.poolInfo.rank5Count" class="detail-note">{{ t('selector.noFiveStars') }} {{ t('historyFilters.unavailable') }}</p>
-      <template v-if="!isMysteryBox && !standard && summary">
+      <p v-else-if="!starter && !isMysteryBox && !poolStore.poolInfo.rank5Count" class="detail-note">{{ t('selector.noFiveStars') }} {{ t('historyFilters.unavailable') }}</p>
+      <template v-if="!isMysteryBox && !standard && !starter && summary">
         <div class="pool-figures">
           <div class="primary-figures">
             <PoolStatistic :title="t('gacha.statistic.totalCount')" :value="poolStore.poolInfo.totalCount"/>
@@ -746,14 +830,14 @@ function gridTiming(pool: number, count: number, estimated?: boolean) {
     <section v-else-if="users.userId && poolStore.hiddenPoolCount && !poolStore.poolTypes.length" class="empty-state pool-empty-state">
       <h1>{{ $t('dashboard.noVisiblePools') }}</h1>
       <p>{{ $t('dashboard.hiddenPools', {count: poolStore.hiddenPoolCount}) }}</p>
-      <button type="button" class="action-button" @click="emit('show-all-pools')">{{ $t('dashboard.showAllPools') }}</button>
+      <button ref="poolRecovery" type="button" class="action-button" @click="emit('show-all-pools')">{{ $t('dashboard.showAllPools') }}</button>
     </section>
     <div v-else-if="users.userId && !poolStore.outfitInfo" class="empty-state">
       <div v-if="poolStore.loading" class="loading-bars" aria-hidden="true"><i/><i/><i/></div>
       <p role="status">{{ $t(poolStore.loading ? 'guide.loading' : poolStore.loadError ? 'guide.loadFailed' : 'guide.noRecords') }}</p>
       <button v-if="poolStore.loadError && !poolStore.loading" type="button" class="text-link mt-2" @click="poolStore.updatePoolInfo()">{{ $t('guide.retry') }}</button>
     </div>
-    <PullDistribution v-if="poolStore.poolInfo && !isMysteryBox && !isOutfit" :pool-type="poolStore.poolType" :records="poolStore.poolInfo.recordList"/>
+    <PullDistribution v-if="poolStore.poolInfo && !starter && !isMysteryBox && !isOutfit" :pool-type="poolStore.poolType" :records="poolStore.poolInfo.recordList"/>
     <BannerTargets v-if="users.userId && poolStore.poolType !== undefined && supportsBannerTargets(poolStore.poolType) && poolStore.poolInfo"
       :pool-type="poolStore.poolType" :banners="rosterSnapshot?.banners ?? []"
       :load-state="rosterSnapshot?.state ?? 'loading'" @retry="loadTargets(poolStore.poolType, true)"/>
@@ -892,19 +976,17 @@ function gridTiming(pool: number, count: number, estimated?: boolean) {
         <p v-if="detailError" role="status">{{ t('historyFilters.detailsFailed') }}</p>
         <p ref="recordedStatus" class="detail-note" role="status" tabindex="-1">
           <template v-if="!dateBounds">{{ t('historyFilters.invalidDates') }}</template>
-          <template v-else-if="state === 'loading'">{{ t('recordedPulls.loading') }}</template>
-          <template v-else-if="state === 'error'">{{ t('recordedPulls.failed') }}</template>
+          <template v-else-if="state === 'loading' && !range">{{ t('recordedPulls.loading') }}</template>
+          <template v-else-if="state === 'error' && !appendFailed">{{ t('recordedPulls.failed') }}</template>
           <template v-else-if="range">{{ t('recordedPulls.range', {start:number.format(range.start),end:number.format(range.end),total:number.format(range.total)}) }}</template>
           <template v-else>{{ t(allQuery.trim() || history.banner || history.reward || history.boxTier || history.dateRange || fromDate || throughDate || rank || outcome ? 'dashboard.noMatches' : 'recordedPulls.empty') }}</template>
         </p>
-        <button v-if="state === 'error'" type="button" class="action-button justify-self-start" @click="retryFromButton">{{ t('guide.retry') }}</button>
-        <div v-if="showPager" class="history-view" role="group" :aria-label="t('recordedPulls.pagination')">
-          <button type="button" class="action-button" :aria-disabled="!canGoBack" @click="turnPage(-1, $event)">{{ t('recordedPulls.previous') }}</button>
-          <button type="button" class="action-button" :aria-disabled="!canGoForward" @click="turnPage(1, $event)">{{ t('recordedPulls.next') }}</button>
-        </div>
+        <button v-if="state === 'error' && !appendFailed" type="button" class="action-button justify-self-start" @click="retryFromButton">{{ t('guide.retry') }}</button>
+        <HistoryPager v-if="showPager && result" :page="result.page" :page-size="pageSize" :total="result.total"
+          :busy="state === 'loading'" @page="turnPage" @size="savePageSize"/>
         <p v-if="coverageWarning" role="status" class="detail-note">{{ t(coverageWarning) }}</p>
         <p v-if="copyNotice" class="detail-note copy-notice" role="status">{{ t(copyNotice) }}</p>
-        <div v-if="range" class="recorded-table" :tabindex="activeLayout === 'list' ? 0 : undefined" role="region"
+        <div v-if="range" ref="historyTable" class="recorded-table" :tabindex="activeLayout === 'list' ? 0 : undefined" role="region"
           :class="`history-${activeLayout}`" :style="grid ? {'--history-portrait-size': `${portraitSize}px`} : undefined"
           :aria-label="t(isMysteryBox ? 'mysteryBox.allPulls' : timeline ? 'historyFilters.timeline' : 'recordedPulls.all')">
           <table role="table">
@@ -922,7 +1004,7 @@ function gridTiming(pool: number, count: number, estimated?: boolean) {
             </tr></thead>
             <tbody role="rowgroup">
               <tr v-for="({pull, record, reviewable, target, name, timingCount, gridCount, showOutcome, resultBanner, showIdentifiers, hasDetails}, index) in pagedRows" :key="`${pull.poolType}:${pull.bannerId}:${pull.id}:${pull.itemId}:${index}`"
-                role="row" :class="{'pull-row': hasDetails}" @click="openPullRow($event)">
+                role="row" tabindex="-1" :class="{'pull-row': hasDetails}" @click="openPullRow($event)">
                 <td role="cell" class="pull-reward">
                   <div class="reward-cell">
                     <RewardIcon v-if="!grid && !pull.outfitCategory && pull.poolType !== 9 && pull.poolType !== 10"
@@ -1020,6 +1102,9 @@ function gridTiming(pool: number, count: number, estimated?: boolean) {
             </tbody>
           </table>
         </div>
+        <HistoryPager v-if="result && result.total > result.pageSize" bottom :page="result.page" :page-size="pageSize" :total="result.total"
+          :busy="state === 'loading'" :can-load-more="canLoadMore" :append-failed="appendFailed"
+          @page="turnPage" @size="savePageSize" @load-more="loadMore"/>
       </div>
       <MysteryBoxStats v-if="isMysteryBox && users.userId && poolStore.poolInfo" :key="users.userId" :user-id="users.userId" :info="poolStore.poolInfo" @select="setRewardFilter"/>
     </template>
@@ -1031,7 +1116,6 @@ function gridTiming(pool: number, count: number, estimated?: boolean) {
 
 <style scoped src="./poolOverview.css"></style>
 <style scoped>
-.standard-tally { grid-column:1/-1; margin:0; overflow-wrap:anywhere }
 .timeline-outcome { display:flex; align-items:baseline; flex-wrap:wrap; gap:.2rem .6rem }
 .timeline-outcome button { white-space:nowrap }
 .timeline-target { display:block; overflow-wrap:anywhere }

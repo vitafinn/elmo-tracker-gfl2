@@ -35,18 +35,40 @@ watch(() => userStore.userId, () => {
 watch(() => langStore.lang, () => {
   if (initialized) void poolStore.refreshDetails()
 })
-let expiryTimer: ReturnType<typeof setInterval> | undefined
+// The countdown labels update locally. Refresh the lineup only when a banner
+// opens or closes, including after suspend and for pools hidden by preferences.
+watch(() => poolStore.nextChange, (seconds, _, onCleanup) => {
+  if (!seconds) return
+  let timer: ReturnType<typeof setTimeout>
+  let cancelled = false
+  let refreshing = false
+  function schedule() {
+    clearTimeout(timer)
+    if (cancelled || refreshing) return
+    const wait = seconds * 1000 - Date.now()
+    if (wait > 0) {
+      timer = setTimeout(schedule, Math.min(wait, 2 ** 31 - 1))
+      return
+    }
+    refreshing = true
+    void poolStore.updatePoolInfo(true).finally(() => {
+      refreshing = false
+      if (!cancelled && poolStore.nextChange === seconds) timer = setTimeout(schedule, 60000)
+    })
+  }
+  window.addEventListener('focus', schedule)
+  onCleanup(() => {
+    cancelled = true
+    clearTimeout(timer)
+    window.removeEventListener('focus', schedule)
+  })
+  schedule()
+}, {immediate:true})
 let stopProgress: (()=>void) | undefined
 onMounted(() => {
   stopProgress=EventsOn('importProgress',(event:any)=>flow.addProgress(event))
-  expiryTimer = setInterval(() => {
-    const type = poolStore.poolType
-    if (type !== undefined && [6,7,-6,-7,9,10].includes(type) && (poolStore.poolInfo || poolStore.outfitInfo)) {
-      void poolStore.updatePoolInfo(true)
-    }
-  }, 30000)
 })
-onBeforeUnmount(() => { if (expiryTimer) clearInterval(expiryTimer);stopProgress?.() })
+onBeforeUnmount(() => stopProgress?.())
 </script>
 
 <template>

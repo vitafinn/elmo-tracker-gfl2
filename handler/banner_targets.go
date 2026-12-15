@@ -144,7 +144,7 @@ func withinTargetPeriod(banner service.GachaPoolInfo, effective int64) bool {
 }
 
 func (a *App) GetBannerTargets(userID int64, poolType int64, lang string) ([]BannerTargets, error) {
-	if userID <= 0 || !selectablePool(poolType) {
+	if userID <= 0 || poolType != service.Exclusive && !selectablePool(poolType) {
 		return nil, errors.New("invalid account or procurement type")
 	}
 	tx := db.Engine.NewSession()
@@ -164,6 +164,16 @@ func (a *App) GetBannerTargets(userID int64, poolType int64, lang string) ([]Ban
 	}
 	metadata := loadPullMetadataFor(user, lang)
 	now := time.Now().Unix()
+	if poolType == service.Exclusive {
+		roster, err := metadata.exclusiveBannerTargets(tx, userID, now)
+		if err != nil {
+			return nil, err
+		}
+		if err := tx.Commit(); err != nil {
+			return nil, err
+		}
+		return []BannerTargets{roster}, nil
+	}
 	changes, err := metadata.bannerTargetChanges(tx, userID, poolType, now)
 	if err != nil {
 		return nil, err

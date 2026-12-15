@@ -437,6 +437,7 @@ export default {
     "bannerEnds": "Ends {date}",
     "procurement": "Procurement",
     "hiddenPools": "Hidden pools: {count}",
+    "showHiddenPools": "Show 1 hidden pool | Show {count} hidden pools",
     "showAllPools": "Show all pools",
     "noVisiblePools": "All pools are hidden",
     "overview": "Overview",
@@ -551,6 +552,8 @@ export default {
     "unknownType": "Procurement #{id}",
     "type": {
       "1": "Standard Procurement",
+      "2": "Standard Weapons (Legacy)",
+      "-5": "Exclusive Procurement",
       "3": "Targeted Procurement",
       "4": "Military Upgrade",
       "5": "Beginner Procurement",

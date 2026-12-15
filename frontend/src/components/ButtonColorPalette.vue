@@ -3,7 +3,11 @@ import {computed, ref} from 'vue'
 import {useI18n} from 'vue-i18n'
 import {CopyDocument} from '@element-plus/icons-vue'
 import {appearancePreviewMessages} from '../i18n/appearancePreview'
-import {accentModes, appearanceModes, defaultAppearance, defaultFrame, defaultPortraitSize, defaultShowPortraitNames, useThemeStore} from '../store/themeStore'
+import {reviewButtonsMessages} from '../i18n/reviewButtons'
+import {
+  accentModes, appearanceModes, defaultAppearance, defaultFrame, defaultPortraitSize, defaultReviewButtons,
+  defaultShowPortraitNames, reviewButtonModes, useThemeStore,
+} from '../store/themeStore'
 import {readPreference} from '../utils/workspacePreferences'
 import GridPortraitFields from './GridPortraitFields.vue'
 import PullTiming from './PullTiming.vue'
@@ -12,6 +16,7 @@ import RewardIcon, {hasBundledRewardArtwork} from './RewardIcon.vue'
 const theme = useThemeStore()
 const {t, locale} = useI18n()
 const labels = computed(() => appearancePreviewMessages[locale.value] ?? appearancePreviewMessages.en)
+const reviewLabels = computed(() => reviewButtonsMessages[locale.value] ?? reviewButtonsMessages.en)
 const layouts = ['list', 'cards', 'grid'] as const
 
 function savedAppearance() {
@@ -26,6 +31,7 @@ function savedAppearance() {
     to: theme.gradientTo,
     customFrame: theme.customFrame,
     hideUnusedPools: theme.hideUnusedPools,
+    reviewButtons: theme.reviewButtons,
   }
 }
 
@@ -71,7 +77,7 @@ function resetFrame() {
 function restoreDefaults() {
   Object.assign(draft.value, {
     mode: defaultAppearance, size: 'comfortable', density: 'comfortable', accent: 'preset',
-    hideUnusedPools: true,
+    hideUnusedPools: true, reviewButtons: defaultReviewButtons,
   })
   if (hasBundledRewardArtwork) {
     draft.value.portraitSize = defaultPortraitSize
@@ -90,7 +96,8 @@ function apply() {
   const options = draft.value
   theme.updateAppearance(options.mode, options.size, options.density, options.accent,
     hasBundledRewardArtwork ? options.portraitSize : undefined,
-    hasBundledRewardArtwork ? options.showPortraitNames : undefined)
+    hasBundledRewardArtwork ? options.showPortraitNames : undefined,
+    options.reviewButtons)
   if (options.customFrame) theme.updateTheme(options.from, options.to)
   else theme.resetFrame()
   theme.updateHideUnusedPools(options.hideUnusedPools)
@@ -132,6 +139,12 @@ function apply() {
           <select v-model="draft.size">
             <option value="comfortable">{{ t('appearance.comfortable') }}</option>
             <option value="large">{{ t('appearance.large') }}</option>
+          </select>
+        </label>
+        <label class="appearance-select">
+          <span>{{ reviewLabels.label }}</span>
+          <select v-model="draft.reviewButtons" data-appearance-review-buttons>
+            <option v-for="option in reviewButtonModes" :key="option" :value="option">{{ reviewLabels[option] }}</option>
           </select>
         </label>
       </div>

@@ -359,6 +359,7 @@ export default {
     "bannerEnds": "結束時間 {date}",
     "procurement": "采購",
     "hiddenPools": "已隱藏 {count} 個卡池",
+    "showHiddenPools": "顯示 {count} 個隱藏卡池",
     "showAllPools": "顯示所有卡池",
     "noVisiblePools": "所有卡池均已隱藏",
     "overview": "概覽",

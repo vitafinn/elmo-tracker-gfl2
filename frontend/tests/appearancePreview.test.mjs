@@ -9,6 +9,7 @@ import {compileScript, parse} from '@vue/compiler-sfc'
 import {renderToString} from '@vue/server-renderer'
 import ts from 'typescript'
 import {appearancePreviewMessages} from '../src/i18n/appearancePreview.ts'
+import {reviewButtonsMessages} from '../src/i18n/reviewButtons.ts'
 import * as themeModule from '../src/store/themeStore.ts'
 import {timingEstimate} from '../src/utils/luck.ts'
 
@@ -325,6 +326,7 @@ function appearancePanel({layout = null, detailed = null, missingReward, hasArtw
     'vue-i18n': {useI18n: () => ({t: translate, locale: ref(locale)})},
     '@element-plus/icons-vue': {CopyDocument: {render: () => Vue.h('svg')}},
     '../i18n/appearancePreview': {appearancePreviewMessages},
+    '../i18n/reviewButtons': {reviewButtonsMessages},
     '../utils/luck': {timingEstimate},
     '../utils/workspacePreferences': {readPreference: storage.getItem},
     './RewardIcon.vue': {hasBundledRewardArtwork: hasArtwork, default: {props: ['itemId', 'itemType'], setup: props => () =>
@@ -523,6 +525,63 @@ test('applying appearance defaults without art preserves stored portrait and his
   assert.equal(values.get('workspace.historyLayout'), 'grid')
   assert.equal(values.get('workspace.showMoreData'), 'true')
   assert.ok(!writes.some(key => key === 'portraitSize' || key === 'showPortraitNames' || key.startsWith('workspace.')))
+})
+
+test('review buttons use a draft until Apply and restore persisted values on Cancel', async t => {
+  const {action, get, update, theme, writes, values} = mountAppearance(t, {hasArtwork: false})
+  assert.equal(theme.reviewButtons, 'unresolved')
+  await update(get('data-appearance-review-buttons'), 'hidden')
+  assert.equal(theme.reviewButtons, 'unresolved')
+  assert.deepEqual(writes, [])
+  await action('cancel')
+  await action('apply')
+  assert.equal(values.get('reviewButtons'), 'unresolved')
+
+  for (const mode of ['always', 'hidden']) {
+    await update(get('data-appearance-review-buttons'), mode)
+    await action('apply')
+    assert.equal(theme.reviewButtons, mode)
+    assert.equal(values.get('reviewButtons'), mode)
+  }
+
+  const writesAfterApply = writes.length
+  await action('defaults')
+  assert.equal(theme.reviewButtons, 'hidden')
+  assert.equal(writes.length, writesAfterApply)
+  await action('cancel')
+  await action('apply')
+  assert.equal(theme.reviewButtons, 'hidden')
+  await action('defaults')
+  await action('apply')
+  assert.equal(values.get('reviewButtons'), 'unresolved')
+})
+
+test('saved review button modes reload and invalid values use the default', () => {
+  const document = {documentElement: {dataset: {}, style: {setProperty() {}}}}
+  for (const [saved, expected] of [[null, 'unresolved'], ['invalid', 'unresolved'],
+    ['always', 'always'], ['hidden', 'hidden'], ['unresolved', 'unresolved']]) {
+    const writes = new Map()
+    const storage = {
+      getItem: key => key === 'reviewButtons' ? saved : null,
+      setItem: (key, value) => writes.set(key, value),
+    }
+    const theme = restoreTheme(storage, document)
+    assert.equal(theme.reviewButtons, expected)
+    theme.updateAppearance('jade', 'large')
+    assert.equal(theme.reviewButtons, expected)
+    assert.equal(writes.has('reviewButtons'), false)
+  }
+})
+
+test('the appearance editor renders localized review button choices', async () => {
+  for (const locale of Object.keys(appearancePreviewMessages)) {
+    const html = await appearancePanel({locale}).render()
+    const messages = reviewButtonsMessages[locale]
+    assert.ok(html.includes(`<span>${messages.label}</span>`), locale)
+    for (const mode of themeModule.reviewButtonModes) {
+      assert.match(html, new RegExp(`<option value="${mode}"[^>]*>${messages[mode]}</option>`), locale)
+    }
+  }
 })
 
 test('the dedicated appearance messages cover every supported locale and choice', () => {

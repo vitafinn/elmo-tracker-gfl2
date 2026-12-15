@@ -38,8 +38,19 @@ export function readPoolPreference(userId: number | undefined): number | undefin
   return Number.isSafeInteger(pool) ? pool : undefined
 }
 
-export function savePoolPreference(userId: number | undefined, pool: number) {
-  if (userId) writePreference(`workspace.pool.${userId}`, String(pool))
+export function savePoolPreference(userId: number | undefined, pool: number | undefined) {
+  if (userId) writePreference(`workspace.pool.${userId}`, pool === undefined ? '' : String(pool))
+}
+
+export function readRecentPools(userId: number): number[] {
+  const selected = readPoolPreference(userId)
+  const saved = readPreference(`workspace.recentPools.${userId}`) ?? ''
+  const recent = saved.split(',').filter(value => /^-?\d+$/.test(value)).map(Number).filter(Number.isSafeInteger)
+  return [...new Set(selected === undefined ? recent : [selected, ...recent])]
+}
+
+export function saveRecentPools(userId: number, pools: number[]) {
+  writePreference(`workspace.recentPools.${userId}`, pools.join(','))
 }
 
 const windowPreferenceKey = 'workspace.window'

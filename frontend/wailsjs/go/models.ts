@@ -444,6 +444,7 @@ export namespace handler {
 	    outcome: string;
 	    itemId: number;
 	    boxTier: number;
+	    pageSize: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new HistoryFilter(source);
@@ -461,6 +462,7 @@ export namespace handler {
 	        this.outcome = source["outcome"];
 	        this.itemId = source["itemId"];
 	        this.boxTier = source["boxTier"];
+	        this.pageSize = source["pageSize"];
 	    }
 	}
 	export class HistoryPull {
@@ -1144,6 +1146,7 @@ export namespace handler {
 	    unknownOutcomes: number;
 	    beforeSelectorCount: number;
 	    pityEstimated: boolean;
+	    starterUncertain: boolean;
 	    storedCount: number;
 	    recordList: DisplayRecord[];
 	    totalCount: number;
@@ -1180,6 +1183,7 @@ export namespace handler {
 	        this.unknownOutcomes = source["unknownOutcomes"];
 	        this.beforeSelectorCount = source["beforeSelectorCount"];
 	        this.pityEstimated = source["pityEstimated"];
+	        this.starterUncertain = source["starterUncertain"];
 	        this.storedCount = source["storedCount"];
 	        this.recordList = this.convertValues(source["recordList"], DisplayRecord);
 	        this.totalCount = source["totalCount"];
@@ -1219,6 +1223,7 @@ export namespace handler {
 	export class PoolNavigationItem {
 	    poolType: number;
 	    unused: boolean;
+	    nextChange?: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new PoolNavigationItem(source);
@@ -1228,6 +1233,7 @@ export namespace handler {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.poolType = source["poolType"];
 	        this.unused = source["unused"];
+	        this.nextChange = source["nextChange"];
 	    }
 	}
 	export class RecordedPull {

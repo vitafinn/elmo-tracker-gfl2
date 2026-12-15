@@ -3,12 +3,40 @@ package handler
 import (
 	"ElmoBeacon/model"
 	"ElmoBeacon/pb"
+	"ElmoBeacon/service"
 	"encoding/json"
 	"errors"
 	"math"
 	"testing"
 	"time"
 )
+
+func TestImportSuccessStarterAndLegacyCategories(t *testing.T) {
+	committed := []model.Record{
+		{Id: 1, PoolType: service.Exclusive, PoolId: 4101, ItemId: 1021},
+		{Id: 2, PoolType: 5, PoolId: 4001, ItemId: 1001},
+		{Id: 3, PoolType: 2, PoolId: 1101, ItemId: 10001},
+		{Id: 4, PoolType: 10, PoolId: 7001, ItemId: 10001},
+	}
+	summary, rows := summarizeImportedPulls(committed, pullMetadata{})
+	if summary.AddedCount != 4 || len(summary.Categories) != 4 || len(rows) != 4 {
+		t.Fatalf("summary = %+v, rows = %+v", summary, rows)
+	}
+	for i, want := range []struct {
+		category int64
+		rarity   int
+	}{{service.Exclusive, 5}, {2, 5}, {5, 4}, {10, 0}} {
+		group := summary.Categories[i]
+		if group.Category != want.category || group.Count != 1 || (group.FiveStarCount == 1) != (want.rarity == 5) || (group.FourStarCount == 1) != (want.rarity == 4) {
+			t.Errorf("category %d: %+v", want.category, group)
+		}
+	}
+	for i, want := range []int64{10, 2, 5, service.Exclusive} {
+		if rows[i].Category != want || rows[i].Rarity != []int{0, 5, 4, 5}[i] {
+			t.Errorf("row %d: %+v", i, rows[i])
+		}
+	}
+}
 
 func TestImportSuccessSummaryAndReceiptPages(t *testing.T) {
 	const userID = 400

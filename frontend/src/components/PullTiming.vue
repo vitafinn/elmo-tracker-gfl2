@@ -51,10 +51,10 @@ const explanation=computed(()=>estimate.value ? t('luck.percentile',{percent:est
    <strong>{{ t('uncertainty.timing') }}</strong><p>{{ t('uncertainty.timingDetail') }}</p>
   </div>
   <span v-else-if="uncertain" class="timing-badge timing-unknown" :title="t('uncertainty.timingDetail')">{{ t('uncertainty.timing') }}</span>
-  <span v-else-if="!expanded" class="timing-badge" :class="bandClass" :title="explanation + ' ' + t('luck.assumption')">
+  <span v-else-if="!expanded && Math.abs(poolType) !== 5" class="timing-badge" :class="bandClass" :title="explanation + ' ' + t('luck.assumption')">
    <span aria-hidden="true" class="timing-dot"></span>{{ estimate ? t(`luck.${estimate.band}`) : t('luck.unrated') }}<span class="timing-context">{{ t('luck.timing') }}</span>
   </span>
-  <div v-else class="timing-detail">
+  <div v-else-if="expanded && Math.abs(poolType) !== 5" class="timing-detail">
    <div class="timing-heading"><span class="timing-badge" :class="bandClass"><span aria-hidden="true" class="timing-dot"></span>{{ estimate ? t(`luck.${estimate.band}`) : t('luck.unrated') }}</span><span>{{ t('luck.estimated') }}</span></div>
    <template v-if="estimate">
     <p class="detail-note">{{ t('luck.pullScale',{count}) }}</p>

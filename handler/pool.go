@@ -51,6 +51,7 @@ type PoolInfo struct {
 	UnknownOutcomes     int64            `json:"unknownOutcomes"`
 	BeforeSelectorCount int64            `json:"beforeSelectorCount"`
 	PityEstimated       bool             `json:"pityEstimated"`
+	StarterUncertain    bool             `json:"starterUncertain"`
 	StoredCount         int64            `json:"storedCount"`
 	RecordList          []DisplayRecord  `json:"recordList"`
 	TotalCount          int64            `json:"totalCount"`
@@ -228,7 +229,9 @@ func (a *App) GetPoolInfo(userID, poolType int64) (PoolInfo, error) {
 		}
 		mysteryBox = newMysteryBoxAccumulator(metadata, payouts)
 	}
-	isSelector := service.APIPoolType(poolType) == 6 || service.APIPoolType(poolType) == 7
+	apiType := service.APIPoolType(poolType)
+	isStarter := apiType == 5
+	isSelector := selectorType(apiType)
 	annotations := make(map[string]string)
 	if isSelector {
 		annotations, err = a.selectorAnnotations(userID)
@@ -268,7 +271,7 @@ func (a *App) GetPoolInfo(userID, poolType int64) (PoolInfo, error) {
 				poolInfo.LatestPull = record.Timestamp
 			}
 			item := metadata.items[record.ItemId]
-			banner := metadata.bannerForPull(record)
+			banner := metadata.recordedBanner(record)
 			var rank int
 			if mysteryBox != nil {
 				rank = banner.BoxTiers[record.ItemId]
@@ -292,6 +295,9 @@ func (a *App) GetPoolInfo(userID, poolType int64) (PoolInfo, error) {
 				active.LastTimestamp = record.Timestamp
 			}
 			poolInfo.TotalCount++
+			if isStarter && !verifiedStarterPull(record, metadata.pools[record.PoolId], rank, now) {
+				poolInfo.StarterUncertain = true
+			}
 			if isSelector {
 				count = period.TailCount
 				sequenceEstimated = period.PityEstimated
@@ -320,6 +326,9 @@ func (a *App) GetPoolInfo(userID, poolType int64) (PoolInfo, error) {
 				var isMissing, targetKnown bool
 				if poolType == 1 {
 					outcome = standardResults[record].outcome
+					if outcome == "" {
+						outcome = "unknown"
+					}
 					switch outcome {
 					case beforeSelectorOutcome:
 						poolInfo.BeforeSelectorCount++
@@ -423,6 +432,9 @@ func (a *App) GetPoolInfo(userID, poolType int64) (PoolInfo, error) {
 			}
 		}
 
+		if isStarter && (poolInfo.TotalCount > starterPullLimit || poolInfo.TotalCount == starterPullLimit && poolInfo.Rank5Count == 0) {
+			poolInfo.StarterUncertain = true
+		}
 		poolInfo.StoredCount = count
 		poolInfo.PityEstimated = sequenceEstimated
 		if limited && poolInfo.TargetAttempts > 0 {
@@ -442,7 +454,7 @@ func (a *App) GetPoolInfo(userID, poolType int64) (PoolInfo, error) {
 				poolInfo.Rank5Avg = float64(completedPulls) / float64(poolInfo.Rank5Count)
 			}
 		}
-		if poolInfo.Rank5Count-poolInfo.MissingCount > 0 && ((!limited && !isSelector) || poolInfo.UnknownOutcomes == 0) {
+		if !isStarter && poolInfo.Rank5Count-poolInfo.MissingCount > 0 && ((!limited && !isSelector) || poolInfo.UnknownOutcomes == 0) {
 			poolInfo.Rank5UpAvg = float64(poolInfo.TotalCount) / float64(poolInfo.Rank5Count-poolInfo.MissingCount)
 		}
 

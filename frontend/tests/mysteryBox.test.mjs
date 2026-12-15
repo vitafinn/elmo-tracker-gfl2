@@ -20,7 +20,7 @@ function run(source, dependencies, bindings) {
 
 function setup(component, dependencies, bindings) {
   const {scriptSetup} = parse(readSource(`components/${component}.vue`)).descriptor
-  return run(scriptSetup.content, {computed, nextTick, onScopeDispose, ref, shallowRef, watch, ...dependencies}, bindings)
+  return run(scriptSetup.content, {computed, nextTick, onScopeDispose, ref, shallowRef, watch, defineExpose: () => {}, ...dependencies}, bindings)
 }
 
 const {useRecordedPulls} = run(readSource('utils/recordSearch.ts'), {ref, shallowRef, watch}, 'useRecordedPulls')
@@ -31,10 +31,12 @@ const useI18n = () => ({t: (key, params) => key === 'pullControl.details' ? para
 const reward = {itemId: 42, name: 'Synthetic doll', rank: 4, count: 3}
 const sameName = {...reward, itemId: 17, count: 1}
 
-function historyHarness(t, poolType = 8) {
+function historyHarness(t, poolType = 8, GetBannerTargets = async () => []) {
   const owner = effectScope()
   t.after(() => owner.stop())
-  const pool = reactive({poolType, poolInfo: {totalCount: 63}})
+  const pool = reactive({poolType, poolInfo: {totalCount: 63}, async updatePoolInfo() {
+    this.poolInfo = {...this.poolInfo}
+  }})
   const users = reactive({userId: 1})
   const calls = []
   const focus = []
@@ -49,10 +51,10 @@ function historyHarness(t, poolType = 8) {
     readPreference: () => null, writePreference: () => {},
     usePoolStore: () => pool, useUserStore: () => users,
     useThemeStore: () => ({density: 'comfortable', portraitSize: 96, showPortraitNames: true}),
-    mysteryBoxRange, mysteryBoxRangeLabel, ...reviewUtils, supportsBannerTargets, GetBannerTargets: async () => [],
+    mysteryBoxRange, mysteryBoxRangeLabel, ...reviewUtils, supportsBannerTargets, GetBannerTargets,
     ClipboardSetText: async name => name === 'Loreley', ...historyAdapter, canOpenPull,
     GetItemHistory: (...args) => request('GetItemHistory', args),
-  }, 'choosePeriod,copyNotice,copyName,history,historyLayout,activeLayout,views,changeView,setRewardFilter,rewardFilterStatus,recordedStatus,result,state,allQuery,page,boxTierNote,toggleBoxTier,moveBoxTab,pagedDetail,pagedDetailLabel,selection,openDetails,openPagedDetails,hasRemoteDetails,detailError,restoreTrigger,clearHistoryDate,streak,acrossPools,changeScope,selectBanner,periodScope,choosePeriodBanner,viewBanner,bannerFilterStatus,filterCount,clearFilters,fromDate,throughDate,rank,outcome,exportMatches,exportNotice,range,turnPage'))
+  }, 'rosterSnapshot,choosePeriod,copyNotice,copyName,history,historyLayout,activeLayout,views,changeView,setRewardFilter,rewardFilterStatus,recordedStatus,result,state,allQuery,page,boxTierNote,toggleBoxTier,moveBoxTab,pagedDetail,pagedDetailLabel,selection,openDetails,openPagedDetails,hasRemoteDetails,detailError,restoreTrigger,clearHistoryDate,streak,acrossPools,changeScope,selectBanner,periodScope,choosePeriodBanner,viewBanner,bannerFilterStatus,filterCount,clearFilters,fromDate,throughDate,rank,outcome,exportMatches,exportNotice,range,turnPage,savePageSize,pageSize,historyTable,canLoadMore,loadMore,refreshBannerTargetResults'))
   const anchor = name => ({
     focus: options => focus.push([name, 'focus', options]),
     scrollIntoView: options => focus.push([name, 'scroll', options]),
@@ -71,9 +73,85 @@ function assertHistoryCall(call, {userId = 1, poolType = 8, page = 1, ...filters
   assert.equal(call.method, 'GetFilteredHistory')
   assert.deepEqual(call.args, [userId, {
     poolType, acrossPools: false, banner: '', query: '', startInclusive: 0, endExclusive: 0,
-    rank: 0, outcome: '', itemId: 0, boxTier: 0, ...filters,
+    rank: 0, outcome: '', itemId: 0, boxTier: 0, pageSize: 50, ...filters,
   }, page])
 }
+
+test('a new Custom or Reunion period replaces cached targets without reloading history', async t => {
+  for (const type of [6, 7, -6, -7]) {
+    const catalogs = []
+    const {api, calls, pool} = historyHarness(t, type, (userId, category) => {
+      assert.deepEqual([userId, category], [1, type])
+      return new Promise(resolve => catalogs.push(resolve))
+    })
+    await delay(0)
+    assert.equal(catalogs.length, 1)
+    const count = calls.length
+    const period = {id: 901, status:'active'}
+    pool.poolInfo = {totalCount: 63, bannerPeriods: [period]}
+    await nextTick()
+    assert.equal(catalogs.length, 2)
+    catalogs[1]([{bannerId: 901}])
+    await nextTick()
+    catalogs[0]([])
+    await nextTick()
+    assert.deepEqual(api.rosterSnapshot.value, {state:'ready',banners:[{bannerId:901}]})
+    pool.poolInfo = {totalCount: 63, bannerPeriods: [{...period}]}
+    await nextTick()
+    assert.equal(catalogs.length, 2)
+    pool.poolInfo.bannerPeriods[0].status = 'expired'
+    await nextTick()
+    assert.equal(catalogs.length, 3)
+    assert.equal(calls.length, count)
+  }
+})
+
+test('unchanged background snapshots retain page two, changed history reloads in place', async t => {
+  for (const type of [6, 7, -6, -7, 9, 10]) {
+    const {api, calls, pool, users} = historyHarness(t, type)
+    api.page.value = 2
+    await delay(0)
+    const shown = {...page([reward], 51), page: 2}
+    calls.at(-1).resolve(shown)
+    await nextTick()
+    const count = calls.length
+    pool.poolInfo = {...pool.poolInfo}
+    await nextTick()
+    await delay(0)
+    assert.equal(calls.length, count)
+    assert.equal(api.result.value, shown)
+    users.historyCheckRevision = 1
+    await nextTick()
+    await delay(0)
+    assert.equal(calls.length, count + 1)
+    assert.equal(calls.at(-1).args[2], 2)
+    assert.equal(api.result.value, shown)
+    calls.at(-1).resolve({...shown, records: [sameName]})
+    await nextTick()
+    assert.equal(api.result.value.records[0], sameName)
+    users.userId++
+    assert.equal(api.result.value, undefined)
+  }
+})
+
+test('changing page size retains the first record and rejects invalid sizes', async t => {
+  const {api, calls} = historyHarness(t, 3)
+  api.page.value = 3
+  await delay(0)
+  calls.at(-1).resolve({...page([reward], 402), page:3})
+  await nextTick()
+  api.savePageSize(25)
+  await delay(0)
+  assertHistoryCall(calls.at(-1), {poolType:3, page:5, pageSize:25, rank:5})
+  assert.equal(api.result.value.records[0], reward)
+  calls.at(-1).resolve({...page([reward], 402), page:5, pageSize:25})
+  await nextTick()
+  api.savePageSize(0)
+  assert.equal(api.pageSize.value, 25)
+  api.savePageSize(200)
+  await delay(0)
+  assertHistoryCall(calls.at(-1), {poolType:3, page:1, pageSize:200, rank:5})
+})
 
 test('history shortcuts preserve filters and use local calendar days across a DST change', async t => {
   const {api, calls} = historyHarness(t, 3)
@@ -137,6 +215,49 @@ test('Mystery Box defaults to copy history and preserves the All Pulls page acro
   assert.deepEqual(api.range.value, {start: 51, end: 51, total: 51})
   await delay(0)
   assert.equal(calls.length, 2)
+})
+
+test('manual load more keeps the Mystery Box page and moves focus only for keyboard activation', async t => {
+  const {api, calls, focus} = historyHarness(t)
+  api.changeView('all')
+  await delay(0)
+  const rows = (start, count) => Array.from({length:count}, (_, i) => ({...reward, id:String(start + i)}))
+  const total = 101
+  const first = rows(1, 50)
+  calls[0].resolve(page(first, total))
+  await nextTick()
+  assert.equal(api.canLoadMore.value, true)
+  const button = {isConnected:true, ownerDocument:{}}
+  button.ownerDocument.activeElement = button
+  const row = index => ({
+    focus: options => focus.push([index, 'focus', options]),
+    scrollIntoView: options => focus.push([index, 'scroll', options]),
+  })
+  api.historyTable.value = {querySelectorAll: () => Array.from({length:total}, (_, index) => row(index))}
+
+  const pointer = api.loadMore({detail:1, currentTarget:button})
+  assertHistoryCall(calls[1], {page:2})
+  const middle = rows(51, 50)
+  calls[1].resolve({...page(middle, total), page:2})
+  await pointer
+  assert.deepEqual(focus, [])
+  assert.deepEqual(api.result.value.records, [...first, ...middle])
+  assert.deepEqual(api.range.value, {start:1, end:100, total})
+  assert.equal(api.result.value.page, 1)
+
+  const keyboard = api.loadMore({detail:0, currentTarget:button})
+  assertHistoryCall(calls[2], {page:3})
+  calls[2].resolve({...page(rows(101, 1), total), page:3})
+  await keyboard
+  assert.deepEqual(focus, [[100, 'focus', {preventScroll:true}], [100, 'scroll', {block:'nearest', inline:'nearest'}]])
+  assert.deepEqual(api.range.value, {start:1, end:101, total})
+  assert.equal(api.canLoadMore.value, false)
+  api.turnPage(2)
+  await delay(0)
+  assertHistoryCall(calls[3], {page:2})
+  calls[3].resolve({...page(middle, total), page:2})
+  await nextTick()
+  assert.deepEqual(api.range.value, {start:51, end:100, total})
 })
 
 test('reward and tier filters compose, reset paging and discard stale account results', async t => {
@@ -237,14 +358,14 @@ test('banner, dates, rarity, outcome and search compose across pools for paging 
   first.resolve(page(Array.from({length: 50}, (_, index) => ({...reward, id: String(51 - index)})), 51))
   await nextTick()
 
-  api.turnPage(1, {detail: 0})
+  api.turnPage(2)
   await delay(0)
   const second = calls.at(-1)
   assertHistoryCall(second, {...combined, page: 2})
   second.resolve({...page([{...reward, id: '1'}], 51), page: 2})
   await nextTick()
   assert.deepEqual(api.range.value, {start: 51, end: 51, total: 51})
-  api.turnPage(1, {detail: 0})
+  api.turnPage(3)
   assert.equal(api.page.value, 2)
 
   const exported = api.exportMatches()
@@ -527,4 +648,45 @@ test('reward sorting and rarity mix use item grades while trends use box tiers',
   assert.equal(api.resourceAmount({resource: true}, 1200), '1,200')
   assert.equal(api.resourceAmount({resource: true}), 'mysteryBox.payoutUnknown')
   assert.equal(api.resourceAmount({resource: false}), '—')
+})
+
+test('saving a review refreshes the appended rows from a later numbered page', async t => {
+  const {api, calls} = historyHarness(t, 6)
+  const rows = (start, count) => Array.from({length:count}, (_, i) => ({...reward, id:String(start + i), rank:5, poolType:6}))
+  const button = {isConnected:true, ownerDocument:{}}
+  const middle = rows(51, 50)
+  const last = rows(101, 5)
+  api.page.value = 2
+  await delay(0)
+  assertHistoryCall(calls[0], {poolType:6, rank:5, page:2})
+  calls[0].resolve({...page(middle, 105), page:2})
+  await nextTick()
+  const loading = api.loadMore({detail:1, currentTarget:button})
+  assertHistoryCall(calls[1], {poolType:6, rank:5, page:3})
+  calls[1].resolve({...page(last, 105), page:3})
+  await loading
+
+  // This is the refresh callback CharacterDetails invokes after saving a review.
+  assert.equal(await api.refreshBannerTargetResults(1, 6), true)
+  await delay(0)
+  assertHistoryCall(calls[2], {poolType:6, rank:5, page:2})
+  calls[2].resolve({...page(middle, 105), page:2})
+  await nextTick()
+  assertHistoryCall(calls[3], {poolType:6, rank:5, page:3})
+  assert.deepEqual(api.range.value, {start:51, end:105, total:105})
+  const reviewed = {...last[0], outcome:'win'}
+  calls[3].resolve({...page([reviewed, ...last.slice(1)], 105), page:3})
+  await delay(0)
+  assert.deepEqual(api.result.value.records, [...middle, reviewed, ...last.slice(1)])
+  assert.deepEqual(api.range.value, {start:51, end:105, total:105})
+  assert.equal(api.page.value, 2)
+  assert.equal(api.state.value, 'ready')
+
+  api.savePageSize(100)
+  await delay(0)
+  assertHistoryCall(calls[4], {poolType:6, rank:5, pageSize:100})
+  calls[4].resolve({...page(rows(1, 100), 105), pageSize:100})
+  await delay(0)
+  assert.deepEqual(api.range.value, {start:1, end:100, total:105})
+  assert.equal(calls.length, 5)
 })

@@ -54,10 +54,10 @@ func itemSearchNames(id int64, items map[int64]*pb.Item, languages []map[int64]s
 func (metadata pullMetadata) bannerName(banner service.GachaPoolInfo) string {
 	if banner.PoolType == 3 || banner.PoolType == 4 {
 		if name := metadata.featuredItemNames(banner); name != "" {
-			return name
+			return name + banner.DisplaySuffix
 		}
 		if name := localizedPullName(banner.TabNameID, metadata.languages); name != "" {
-			return name
+			return name + banner.DisplaySuffix
 		}
 	}
 	return localizedPullName(banner.NameID, metadata.languages)

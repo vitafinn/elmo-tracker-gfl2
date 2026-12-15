@@ -26,6 +26,7 @@ type HistoryFilter struct {
 	Outcome        string `json:"outcome"`
 	ItemID         int64  `json:"itemId"`
 	BoxTier        int    `json:"boxTier"`
+	PageSize       int    `json:"pageSize"`
 }
 
 type HistoryPull struct {
@@ -73,11 +74,16 @@ func (a *App) GetFilteredHistory(userID int64, filter HistoryFilter, page int) (
 	return a.filteredHistory(userID, filter, max(page, 1))
 }
 
-func historyPageNumber(total, requested int) int {
-	return min(max(requested, 1), max(1, (total+recordedPullPageSize-1)/recordedPullPageSize))
+func historyPageNumber(total, requested, pageSize int) int {
+	return min(max(requested, 1), max(1, (total+pageSize-1)/pageSize))
 }
 
 func (f HistoryFilter) valid() bool {
+	switch f.PageSize {
+	case 0, 25, 50, 100, 200:
+	default:
+		return false
+	}
 	if f.Banner != "" {
 		id, err := strconv.ParseInt(f.Banner, 10, 64)
 		if err != nil || strconv.FormatInt(id, 10) != f.Banner {
@@ -133,7 +139,11 @@ func (a *App) filteredHistory(userID int64, filter HistoryFilter, page int) (His
 }
 
 func queryHistory(tx *xorm.Session, userID int64, filter HistoryFilter, page int, metadata historyMetadata) (HistoryPage, error) {
-	result := HistoryPage{Records: []HistoryPull{}, Banners: []HistoryBanner{}, PageSize: recordedPullPageSize}
+	pageSize := filter.PageSize
+	if pageSize == 0 {
+		pageSize = recordedPullPageSize
+	}
+	result := HistoryPage{Records: []HistoryPull{}, Banners: []HistoryBanner{}, PageSize: pageSize}
 	var scope builder.Cond = builder.Eq{"user_id": userID}
 	if !filter.AcrossPools {
 		var err error
@@ -204,7 +214,7 @@ func queryHistory(tx *xorm.Session, userID int64, filter HistoryFilter, page int
 	if page != 0 && filter.Rank == 0 && filter.Outcome == "" {
 		// Common browsing and name/date filters keep the indexed SQL LIMIT/OFFSET path.
 		var records []model.Record
-		records, result.Total, result.Page, err = recordedPullBatch(tx, matched, page)
+		records, result.Total, result.Page, err = recordedPullBatch(tx, matched, page, result.PageSize)
 		if err != nil {
 			return result, err
 		}
@@ -297,7 +307,9 @@ func (m historyMetadata) outcome(record model.Record, rank int, outcomes map[mod
 	if beforeStandardSelector(m.gameServer, record.PoolType, record.Timestamp) {
 		return beforeSelectorOutcome
 	}
-	if record.PoolType == 1 && selectableBanner(1, record.PoolId, m.pools) {
+	if record.PoolType == 1 {
+		// Keep missing Standard banner metadata visible in the Unknown filter,
+		// matching the overview without inventing a target or a chance result.
 		if outcome := m.standard[record].outcome; outcome != "" {
 			return outcome
 		}
@@ -363,19 +375,19 @@ func (p *HistoryPage) scanMatches(tx *xorm.Session, condition builder.Cond, filt
 		if filter.Outcome != "" && filter.Outcome != metadata.outcome(record, rank, outcomes) {
 			continue
 		}
-		rowPage := p.Total/recordedPullPageSize + 1
+		rowPage := p.Total/p.PageSize + 1
 		if page == 0 || rowPage == page {
 			p.Records = append(p.Records, metadata.historyPull(record, outcomes))
 		}
 		if rowPage < page {
-			if p.Total%recordedPullPageSize == 0 {
+			if p.Total%p.PageSize == 0 {
 				lastPage = lastPage[:0]
 			}
 			lastPage = append(lastPage, record)
 		}
 		p.Total++
 	}
-	p.Page = historyPageNumber(p.Total, page)
+	p.Page = historyPageNumber(p.Total, page, p.PageSize)
 	if page > p.Page {
 		for _, record := range lastPage {
 			p.Records = append(p.Records, metadata.historyPull(record, outcomes))
@@ -400,12 +412,12 @@ func (p *HistoryPage) loadCoverage(tx *xorm.Session, scope builder.Cond, selecte
 	banners := make(map[int64]string)
 	for _, group := range groups {
 		group.Timestamp = group.First
-		name := metadata.bannerName(metadata.bannerForPull(group.Record))
+		name := metadata.bannerName(metadata.recordedBanner(group.Record))
 		last := group.Record
 		last.Timestamp = group.Last
 		// A filter keyed by ID may cover two rotations. Use the ID alone
 		// when a single name would describe only part of the result.
-		if previous, exists := banners[group.PoolId]; (exists && previous != name) || (group.First != group.Last && metadata.bannerName(metadata.bannerForPull(last)) != name) {
+		if previous, exists := banners[group.PoolId]; (exists && previous != name) || (group.First != group.Last && metadata.bannerName(metadata.recordedBanner(last)) != name) {
 			name = ""
 		}
 		banners[group.PoolId] = name

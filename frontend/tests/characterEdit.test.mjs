@@ -8,7 +8,7 @@ import {createPinia, defineStore} from 'pinia'
 import {STANDARD_TARGET_POOL, supportsBannerTargets} from '../src/utils/bannerTargets.ts'
 import {eligibleReviewPull, isRecordedPullId, isSelectorReviewPool} from '../src/utils/pullReview.ts'
 import {appearancePreviewMessages} from '../src/i18n/appearancePreview.ts'
-import {defaultAppearance, defaultFrame, defaultPortraitSize, defaultShowPortraitNames} from '../src/store/themeStore.ts'
+import {defaultAppearance, defaultFrame, defaultPortraitSize, defaultShowPortraitNames, defaultReviewButtons} from '../src/store/themeStore.ts'
 import {characterDetailsMessages} from '../src/i18n/characterDetails.ts'
 
 function setup(component, deps, bindings) {
@@ -17,7 +17,7 @@ function setup(component, deps, bindings) {
 }
 
 function runScript(source, deps, result) {
- const script=source.replace(/^import .*$/gm,'').replace(/^export /gm,'')
+ const script=source.replace(/^import \{[^}]+\} from .*$/gm,'').replace(/^import .*$/gm,'').replace(/^export /gm,'')
  const js=ts.transpileModule(script,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None}}).outputText
  return new Function(...Object.keys(deps),`${js};return ${result};`)(...Object.values(deps))
 }
@@ -247,12 +247,12 @@ function poolHarness(userId, getNavigation) {
  const source = name => fs.readFileSync(new URL(`../src/store/${name}.ts`, import.meta.url), 'utf8')
  const pinia = createPinia()
  const workspaceSource = fs.readFileSync(new URL('../src/utils/workspacePreferences.ts', import.meta.url), 'utf8')
- const preferences = runScript(workspaceSource, {localStorage}, '{readPreference,writePreference}')
+ const preferences = runScript(workspaceSource, {localStorage}, '{readPreference,writePreference,readPoolPreference,readRecentPools,savePoolPreference,saveRecentPools}')
  const useThemeStore = runScript(source('themeStore'), {defineStore, ref: vueRef, localStorage, document, ...preferences}, 'useThemeStore')
  const theme = useThemeStore(pinia)
  const calls = []
  const usePoolStore = runScript(source('poolStore'), {
-  defineStore, ref: vueRef, computed: vueComputed, watch: vueWatch,
+  defineStore, ref: vueRef, computed: vueComputed, watch: vueWatch, ...preferences,
   useUserStore: () => users, useThemeStore: () => theme,
   GetPoolNavigation: id => { calls.push(['navigation', id]); return getNavigation(id) },
   GetPoolInfo: async (id, type) => { calls.push(['pool', id, type]); return {id, type} },
@@ -285,8 +285,8 @@ test('pool navigation preserves a visible choice, filters locally and refreshes 
  assert.equal(pools.poolInfo, undefined)
  theme.updateHideUnusedPools(true)
  await settled()
- assert.equal(pools.poolType, 1)
- assert.deepEqual(calls.slice(5), [['outfit', 1, 10], ['pool', 1, 1]])
+ assert.equal(pools.poolType, -6)
+ assert.deepEqual(calls.slice(5), [['outfit', 1, 10], ['pool', 1, -6]])
  items = [navItem(1, true), navItem(9), navItem(10)]
  await pools.updatePoolInfo()
  assert.deepEqual(pools.poolTypes, [9, 10])
@@ -306,10 +306,10 @@ test('all-hidden and first-run states avoid detail calls and Show all restores t
  assert.equal(pools.poolType, undefined)
  const sidebar = setup('AppMain', {
   ref: vueRef, watch: vueWatch, nextTick: async () => {}, onMounted: () => {}, onBeforeUnmount: () => {},
-  readPoolPreference: () => undefined, usePoolStore: () => pools, useThemeStore: () => theme, useUserStore: () => users
- }, 'showAllPools,content')
+  usePoolStore: () => pools, useThemeStore: () => theme, useUserStore: () => users
+ }, 'showAllPools,poolToggle')
  let focused = false
- sidebar.content.value = {focus: () => { focused = true }}
+ sidebar.poolToggle.value = {focus: () => { focused = true }}
  await sidebar.showAllPools()
  assert.equal(focused, true)
  assert.equal(localStorage.getItem('hideUnusedPools'), 'false')
@@ -352,7 +352,7 @@ test('same-account refresh keeps the current dashboard and failed switches never
 function mountAppearance(theme, bindings) {
  return setup('ButtonColorPalette', {
   ref: vueRef, computed: vueComputed, useThemeStore: () => theme,
-  defaultFrame, defaultAppearance, defaultPortraitSize, defaultShowPortraitNames, appearancePreviewMessages, readPreference: () => null,
+  defaultFrame, defaultAppearance, defaultPortraitSize, defaultShowPortraitNames, defaultReviewButtons, appearancePreviewMessages, readPreference: () => null,
   hasBundledRewardArtwork: true,
   useI18n: () => ({t: key => key, locale: vueRef('en')}),
  }, bindings)

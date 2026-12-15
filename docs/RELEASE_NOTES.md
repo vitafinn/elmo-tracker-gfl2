@@ -1,18 +1,18 @@
-# Elmo Tracker 0.3.0
+# Elmo Tracker 0.3.1
 
-Download **ElmoTracker-0.3.0-windows-x64.zip** under Assets. To update, close the tracker, back up `ElmoBeacon.db`, and replace `ElmoTracker.exe` in the same folder. Elmo recalculates your saved history when you open the app. You don’t need to import those pulls again.
+Download **ElmoTracker-0.3.1-windows-x64.zip** under Assets and compare its SHA-256 with `SHA256SUMS.txt`. To update, close the tracker, back up `ElmoBeacon.db`, and replace `ElmoTracker.exe` in the same folder. You can also export a private JSON backup from **Settings → Data**. Keep a copy of the old database if you might return to an earlier version.
 
 ## What’s new
 
-- **Browse by portrait.** See doll portraits and weapon icons alongside your pulls, even offline. In Grid, use the size button to resize the pictures or hide names. If a picture is missing, the reward name or item ID stays visible.
-- **Check how much a copy cost.** Open a 5★ to see how many pulls it took and which earlier loss, if any, contributed to the total. Elmo checks the banner and pull date before it links a loss. If it can’t verify the link, it shows the pulls to that 5★ alone.
-- **Review your results.** Record the target you chose on Standard, or mark an individual match as a 50/50 win when you know you won by chance. You can undo a review. Custom and Reunion keep separate counters for each banner and let you review past outcomes.
-- **Read your stats.** The overview separates completed runs to a 5★ from total spending, which includes pulls toward your next one. Guaranteed hits and uncertain rolls stay out of chance rates.
-- **Find a pull.** Switch between Cards, List and Grid without losing your place. Filter by date, rarity or result and export matches to CSV.
-- **Move or back up history.** Open **Settings → Data** to export a private JSON backup of one account or all accounts. Keep a separate copy of your previous database if you might go back to an older version.
+- **Keep your place in history.** Browsing stays steady when banner schedules roll over. List, Cards and Grid each remember a page size of 25, 50, 100 or 200. Jump to a page or use **Load more** to keep reading. Saving a review keeps your current page and any pages opened with **Load more** while they still match your filters.
+- **Show or hide unused pools from the sidebar.** The button shows how many pools are hidden and shares your Appearance setting. If hiding pools removes the current selection, the tracker returns to the most recent pool still visible on that account.
+- **Choose when Review appears.** The shortcut defaults to **Unresolved pulls only**. Under **Settings → Appearance → Review buttons**, you can always show it on eligible pulls or hide it. Open an eligible pull’s details to edit it even when the shortcut is hidden.
+- **See Standard 50/50 results by selected target.** In **Detailed**, expand **By selected target** to see wins, misses and guarantees for each doll or weapon you chose. Only known chance wins and losses count toward the 50/50 rate.
+- **Read banner history at a glance.** Beginner and Exclusive Procurement have separate histories, each capped at 50 pulls with a first 5★ guaranteed by then. History labels identify the original international Tololo β, Daiyan α and Mosin-Nagant β rotations. Their matching Military Upgrade banners show the same letters after the localized reward names. Later reruns keep their usual labels.
+- **Explore the examples.** The screenshot galleries use simulated pulls. [English gallery](https://github.com/vitafinn/elmo-tracker-gfl2/blob/v0.3.1/README.md) · [简体中文示例](https://github.com/vitafinn/elmo-tracker-gfl2/blob/v0.3.1/docs/README.zh-CN.md)
 
 ## Before you use it
 
-The unsigned app requires Windows x64 and the Windows game client. Connecting to game history temporarily uses a local HTTPS proxy and requests certificate trust for your Windows user. Read the [capture and privacy guide](https://github.com/vitafinn/elmo-tracker-gfl2/blob/v0.3.0/docs/GUIDE.md#capture-privacy-and-troubleshooting) before connecting. Live imports haven’t been verified across all Darkwinter and Haoplay regions.
+The app is unsigned and runs on Windows x64. Importing from the Windows game client temporarily uses a local HTTPS proxy and requests certificate trust for your Windows user. Keep backups and account details private. Read the [capture, privacy, and troubleshooting guide](https://github.com/vitafinn/elmo-tracker-gfl2/blob/v0.3.1/docs/GUIDE.md#capture-privacy-and-troubleshooting) before connecting. Live imports have not been verified across all Darkwinter and Haoplay regions.
 
-Compare the ZIP with `SHA256SUMS.txt` under Assets. GitHub also provides the corresponding GPL v3 source. Artwork from the MccWiki [doll gallery](https://gf2.mcc.wiki/doll) and [weapon gallery](https://gf2.mcc.wiki/weapon) belongs to its respective owners and is excluded from the code license.
+GitHub provides the corresponding GPL v3 source. Artwork adapted from [Dandegate](https://dandegate.net/) and [MccWiki](https://gf2.mcc.wiki/) belongs to its respective owners and is excluded from the code license.

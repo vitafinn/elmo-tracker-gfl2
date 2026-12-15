@@ -47,6 +47,12 @@ In **Summary** and **Detailed**, a chevron beside a reward means you can open th
 
 Switch to **Detailed** for rarity shares, item IDs and exact times. Elmo remembers your choice. Open **Filters** for dates, outcomes, account-wide search and CSV export. Closing the panel keeps your filters in place.
 
+### Beginner and Exclusive Procurement
+
+These histories are separate. Each banner ends after 50 pulls and guarantees the first 5★ doll by then. For example, a first 5★ on pull 17 leaves 33 pulls available and uses the guarantee. Getting another 5★ leaves the same 50-pull limit in place. On Exclusive, each 5★ is the doll selected at that moment. The roster shows the copies you pulled. Earlier choices between drops cannot be reconstructed from pull history.
+
+A discounted ten-pull costs eight tickets. The history records rewards, so the app can show your saved pull count but cannot tell exactly how many tickets you used. If the records are inconsistent, the summary flags uncertainty. Missing older pulls can still go undetected.
+
 ### Compare Custom and Reunion banners
 
 Custom dolls, Custom weapons, Reunion dolls and Reunion weapons each have their own history. Open **Choose a banner** above the search box to compare periods in the current category. Each row shows total pulls, 5★ count and rate, and the recorded pity for that period. In **Detailed**, the comparison also shows average pulls to a 5★, pulls spent per 5★ and wins on known chance rolls. A dash means the value is unavailable.
@@ -57,7 +63,9 @@ The full banner totals include every saved pull in that period. If you search fo
 
 ### List, Cards and Grid
 
-Use the switch next to **Filters** to change layout without losing your search, filters or page. Elmo remembers your layout separately from **Summary** and **Detailed**.
+Use the switch next to **Filters** to change layout. Elmo keeps your search and filters and remembers your layout separately from **Summary** and **Detailed**.
+
+When there are more than 25 matches, choose 25, 50, 100 or 200 under **Per page**. Each layout starts at 50 and remembers your choice. When you change the size, Elmo opens the page containing your first visible record. On a long list, use the page controls at either end or **Load more** at the bottom to keep the previous results in view. A new search or filter starts at the first page. CSV export includes all matching records, even those you haven’t opened.
 
 - **Cards** pair each reward with its date. For a completed 5★ sequence, the bar shows how many pulls it took relative to the cap. On a narrow card the bar moves below the count. Estimates keep the ≈ mark and have no bar. Select a card to open its details when available. Use **Review** beside an eligible result to correct it. **Detailed** adds the exact time, item ID and a button to copy the name.
 - **List** aligns results in columns. Select **Compact** in **Settings → Appearance** to put the count and bar side by side. A shared pull cap appears in the column heading where it applies.
@@ -66,6 +74,8 @@ Use the switch next to **Filters** to change layout without losing your search, 
 Doll portraits and weapon icons are built in. Select the size button beside **Grid** (for example, **96 px**). Drag the slider from 40 to 160 pixels or choose whether to show names. Changes appear immediately and save automatically. Click outside or press Escape to close the panel. The default is 96 pixels with names visible. If a picture is missing, the name or item ID stays visible.
 
 When images are available in **Detailed** Grid, the count stays on the picture. The name and Copy control sit together, with the date, exact time and item ID below. When names are hidden, Copy stays beside the ID. An unfamiliar reward still shows a name or ID.
+
+Use the button below the sidebar pool list to show hidden pools or hide unused pools again. It shares the **Hide unused pools** preference in **Settings → Appearance**. If every pool is hidden, choose **Show all pools** in the main panel.
 
 Open **Settings → Appearance** to try List, Cards or Grid on sample pulls. The preview starts with your saved layout and level of detail. Adjusting portrait settings switches the sample to Grid. **Apply** saves appearance changes. **Cancel** restores the current settings. Switching the sample layout or level of detail leaves the actual history view alone.
 
@@ -81,7 +91,9 @@ If you missed your target at 62 pulls and got it 18 pulls later, the chart count
 
 ### Review past pulls
 
-Open **5★ pulls** and choose **Review** beside an outcome. The game reports what you pulled but leaves out what you selected. You can fill in what you remember after you import. Elmo saves the review on your computer. It never changes your settings in the game, rewrites a pull or resets pity.
+Under **Settings → Appearance → Review buttons**, **Unresolved pulls only** shows a shortcut beside eligible 5★s with unknown outcomes. Choose **Always show** for every eligible pull or **Hide** to clear the shortcuts from history. You can open a reward and review the individual copy in its details with any setting.
+
+In **5★ pulls**, choose **Review** when the shortcut is visible. The game reports what you pulled but leaves out what you selected. You can fill in what you remember after you import. Elmo saves the review on your computer. It never changes your settings in the game, rewrites a pull or resets pity.
 
 **Standard** asks which doll or weapon you selected in the game for that pull. Elmo compares your choice with what you got and uses earlier pulls to check for a guarantee. If you left the target slot empty, choose **No target selected**. If you can’t remember what you chose, leave the target unknown.
 
@@ -114,6 +126,8 @@ In **5★ pulls**, the bar shows how many pulls it took to get that 5★. A 40-p
 A short bar can still go with a high total cost. If you missed your target after 65 pulls and got it 10 pulls later, the second bar shows 10. When Elmo can verify the link, the copy’s cost in details includes all 75 pulls. A reward can appear in Standard and still be featured elsewhere. If the banner information is missing, Elmo shows the pulls to the copy and leaves the earlier result unresolved.
 
 Expand **Available targets** to see which rewards were on the banner. The check and copy count show what you pulled there. You can still review an eligible past result after the banner ends.
+
+In Standard, switch to **Detailed** for a breakdown of recorded results. Expand **By selected target** to see the outcomes for each doll or weapon you chose. A loss belongs to the target you were pursuing, even when another doll dropped.
 
 Only known wins and losses count toward your win rate. Standard uses 50/50 for both dolls and weapons. On Custom and Reunion, the chance is 50/50 for dolls and 75/25 for weapons outside guarantees. A guaranteed pull, an unknown outcome or a pull without a target stays out of the rate.
 

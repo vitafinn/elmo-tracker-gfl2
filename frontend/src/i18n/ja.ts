@@ -327,6 +327,7 @@ export default {
     "bannerEnds": "{date} 終了",
     "procurement": "調達",
     "hiddenPools": "非表示の調達枠 {count} 件",
+    "showHiddenPools": "非表示の調達枠を{count}件表示",
     "showAllPools": "すべての調達枠を表示",
     "noVisiblePools": "すべての調達枠が非表示です",
     "overview": "概要",
@@ -644,6 +645,8 @@ export default {
         type:{
             9: '衣装調達',
             10: 'その他の衣装調達',
+            2: '常設武器訪問（旧）',
+            '-5': '限定訪問（新任向け）',
             '-6': '再会調達・人形',
             '-7': '再会調達・武器',
             1:'常駐訪問',

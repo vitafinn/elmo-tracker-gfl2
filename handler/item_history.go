@@ -43,16 +43,16 @@ func (a *App) GetRecordedPulls(userID, poolType int64, query string, page int) (
 	return a.getRecordedPulls(userID, poolType, false, 0, 0, query, page, nil)
 }
 
-// GetBannerRecordedPulls searches one Custom or Reunion banner.
+// GetBannerRecordedPulls searches one Custom, Reunion, or starter banner.
 func (a *App) GetBannerRecordedPulls(userID, poolType, bannerID int64, query string, page int) (RecordedPullPage, error) {
 	if bannerID <= 0 {
 		return RecordedPullPage{}, errors.New("banner ID must be positive")
 	}
 	switch poolType {
-	case 6, 7, service.ReunionDolls, service.ReunionWeapons:
+	case 5, 6, 7, service.Exclusive, service.ReunionDolls, service.ReunionWeapons:
 		return a.getRecordedPulls(userID, poolType, false, 0, 0, query, page, builder.Eq{"pool_id": bannerID})
 	default:
-		return RecordedPullPage{}, errors.New("banner pull history requires a Custom or Reunion category")
+		return RecordedPullPage{}, errors.New("banner pull history requires a Custom, Reunion, or starter category")
 	}
 }
 
@@ -92,7 +92,7 @@ func (a *App) getRecordedPulls(userID, poolType int64, dollsOnly bool, itemID in
 	if err != nil {
 		return RecordedPullPage{}, err
 	}
-	records, total, page, err := recordedPullBatch(tx, filter, page)
+	records, total, page, err := recordedPullBatch(tx, filter, page, recordedPullPageSize)
 	if err != nil {
 		return RecordedPullPage{}, err
 	}
@@ -108,22 +108,22 @@ func (a *App) getRecordedPulls(userID, poolType int64, dollsOnly bool, itemID in
 	return result, nil
 }
 
-func recordedPullBatch(tx *xorm.Session, filter builder.Cond, requestedPage int) ([]model.Record, int, int, error) {
+func recordedPullBatch(tx *xorm.Session, filter builder.Cond, requestedPage, pageSize int) ([]model.Record, int, int, error) {
 	count, err := tx.Where(filter).Count(new(model.Record))
 	if err != nil {
 		return nil, 0, 0, errors.Wrap(err, "count recorded pulls")
 	}
 	total := int(count)
-	page := historyPageNumber(total, requestedPage)
+	page := historyPageNumber(total, requestedPage, pageSize)
 	var records []model.Record
-	if err := tx.Where(filter).Desc("timestamp", "id", "rowid").Limit(recordedPullPageSize, (page-1)*recordedPullPageSize).Find(&records); err != nil {
+	if err := tx.Where(filter).Desc("timestamp", "id", "rowid").Limit(pageSize, (page-1)*pageSize).Find(&records); err != nil {
 		return nil, 0, 0, errors.Wrap(err, "load recorded pull page")
 	}
 	return records, total, page, nil
 }
 
 func (metadata pullMetadata) recordedPull(record model.Record, names []string) RecordedPull {
-	banner := metadata.bannerForPull(record)
+	banner := metadata.recordedBanner(record)
 	row := RecordedPull{
 		ID: strconv.FormatUint(record.Id, 10), ItemID: record.ItemId,
 		Name: pullRewardName(record.ItemId, names), BannerID: record.PoolId,
@@ -145,7 +145,7 @@ func (metadata pullMetadata) recordedRank(record model.Record) int {
 		// Outfit access categories are independent of regular pull rarity.
 		return 0
 	default:
-		return resolvePullRank(record.ItemId, item, metadata.ranks, metadata.bannerForPull(record).UpItem)
+		return resolvePullRank(record.ItemId, item, metadata.ranks, metadata.recordedBanner(record).UpItem)
 	}
 }
 
@@ -155,7 +155,12 @@ func recordedPullFilter(tx *xorm.Session, userID, poolType int64, dollsOnly bool
 	if extraFilter != nil {
 		filter = filter.And(extraFilter)
 	}
-	if apiType == 6 || apiType == 7 {
+	switch poolType {
+	case service.Exclusive:
+		filter = filter.And(builder.Eq{"pool_id": service.ExclusiveBannerID})
+	case 5:
+		filter = filter.And(builder.Or(builder.Neq{"pool_id": service.ExclusiveBannerID}, builder.IsNull{"pool_id"}))
+	case 6, 7, service.ReunionDolls, service.ReunionWeapons:
 		var banners []model.Record
 		if err := tx.Where(filter).Distinct("pool_id").Find(&banners); err != nil {
 			return nil, errors.Wrap(err, "find recorded banners")

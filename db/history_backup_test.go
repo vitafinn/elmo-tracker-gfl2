@@ -64,6 +64,8 @@ func TestHistoryBackupRoundTrip(t *testing.T) {
 	backupTestExec(t, source, `INSERT INTO record (id, user_id, pool_type, pool_id, item_id, timestamp)
 		VALUES (?, 1, 6, 201, 301, 0), (?, 1, 6, 201, 302, 1700000000), (?, 2, 7, 202, 303, 1700000000)`,
 		historyTestRecordID, historyTestRecordID, historyTestRecordID)
+	backupTestExec(t, source, `INSERT INTO record (id, user_id, pool_type, pool_id, item_id, timestamp)
+		VALUES (31, 1, 5, 4001, 1021, 1700000001), (32, 1, 5, 4101, 1021, 1700000002)`)
 	backupTestSetting(t, source, "pullTarget:1:9007199254740993", "301") // Ambiguous record ID.
 	backupTestSetting(t, source, "pullTarget:2:9007199254740993", "-1")
 	backupTestSetting(t, source, "accountNickname:1", "Sample account")
@@ -101,6 +103,8 @@ func TestHistoryBackupRoundTrip(t *testing.T) {
 			{ID: historyTestRecordID, UserID: 1, PoolType: 6, PoolID: 201, ItemID: 301},
 			{ID: historyTestRecordID, UserID: 1, PoolType: 6, PoolID: 201, ItemID: 302, Timestamp: 1700000000},
 			{ID: historyTestRecordID, UserID: 2, PoolType: 7, PoolID: 202, ItemID: 303, Timestamp: 1700000000},
+			{ID: 31, UserID: 1, PoolType: 5, PoolID: 4001, ItemID: 1021, Timestamp: 1700000001},
+			{ID: 32, UserID: 1, PoolType: 5, PoolID: 4101, ItemID: 1021, Timestamp: 1700000002},
 		},
 		Outcomes:    []HistoryOutcome{{UserID: 1, RecordID: historyTestRecordID, Outcome: "win"}, {UserID: 2, RecordID: historyTestRecordID, Outcome: "loss"}},
 		PullTargets: []HistoryPullTarget{{UserID: 2, RecordID: historyTestRecordID, ItemID: -1}},

@@ -504,6 +504,7 @@ export default {
     bannerEnds: '{date} 종료',
     procurement: '발주',
     hiddenPools: '숨긴 발주 {count}개',
+    showHiddenPools: '숨긴 발주 {count}개 표시',
     showAllPools: '모든 발주 표시',
     noVisiblePools: '모든 발주가 숨겨져 있습니다.',
     overview: '요약',
@@ -572,6 +573,8 @@ export default {
         type:{
             9: '의상 발주',
             10: '기타 의상 발주',
+            2: '일반 무기 발주 (구형)',
+            '-5': '독점 발주',
             '-6': '재회 발주·인형',
             '-7': '재회 발주·군비',
             1:'일반 발주',

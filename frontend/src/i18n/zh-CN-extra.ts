@@ -359,6 +359,7 @@ export default {
     "bannerEnds": "结束时间 {date}",
     "procurement": "采购",
     "hiddenPools": "已隐藏 {count} 个卡池",
+    "showHiddenPools": "显示 {count} 个隐藏卡池",
     "showAllPools": "显示所有卡池",
     "noVisiblePools": "所有卡池均已隐藏",
     "overview": "概览",

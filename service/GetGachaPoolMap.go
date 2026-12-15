@@ -9,15 +9,16 @@ import (
 )
 
 type GachaPoolInfo struct {
-	PoolType  int64
-	Priority  int64
-	NameID    int64
-	TabNameID int64
-	StartTime int64
-	EndTime   int64
-	UpItem    map[int64]struct{}
-	BoxTiers  map[int64]int
-	TargetIDs []int64 // GachaData field 36, in client display order
+	PoolType      int64
+	Priority      int64
+	NameID        int64
+	TabNameID     int64
+	DisplaySuffix string // Optional display text on in-memory copies.
+	StartTime     int64
+	EndTime       int64
+	UpItem        map[int64]struct{}
+	BoxTiers      map[int64]int
+	TargetIDs     []int64 // GachaData field 36, in client display order
 }
 
 func rankItems(data string) map[int64]int {

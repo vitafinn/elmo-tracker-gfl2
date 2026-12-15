@@ -346,7 +346,7 @@ func summarizeImportedPulls(committed []model.Record, metadata pullMetadata) (Im
 		category := record.PoolType
 		rarity := 0
 		switch category {
-		case service.ReunionWeapons, service.ReunionDolls, 1, 3, 4, 5, 6, 7, 8:
+		case service.ReunionWeapons, service.ReunionDolls, service.Exclusive, 1, 2, 3, 4, 5, 6, 7, 8:
 			rarity = metadata.recordedRank(record)
 		case 9, 10:
 			// Outfit access has no pull rarity.

@@ -39,7 +39,31 @@ var launchPeriods = func() map[int64]limitedPeriod {
 // Regional differences in the public client tables, in seconds from UTC.
 var limitedServerOffset = map[string]int64{"us": -4 * 3600, "intl": 0, "tw": 8 * 3600, "jp": 9 * 3600, "kr": 9 * 3600}
 
+// Launch suffixes apply to every pull in the exact doll or weapon rotation,
+// including off-banner pulls. Later runs may reuse the ID.
 func (m pullMetadata) bannerForPull(record model.Record) service.GachaPoolInfo {
+	banner := m.resolveBanner(record)
+	period, ok := launchPeriods[record.PoolId]
+	if !ok || record.PoolType != period.poolType || banner.PoolType != period.poolType {
+		return banner
+	}
+	offset, supported := limitedServerOffset[m.gameServer]
+	if !supported || !validPullTimestamp(record.Timestamp) || record.Timestamp+offset < period.start || record.Timestamp+offset > period.end {
+		return banner
+	}
+	if _, featured := banner.UpItem[period.featured]; !featured {
+		return banner
+	}
+	switch record.PoolId {
+	case 103001, 102001, 1019001, 1020001: // Tololo and Mosin-Nagant rotations
+		banner.DisplaySuffix = " β"
+	case 106001, 105001: // Daiyan rotations
+		banner.DisplaySuffix = " α"
+	}
+	return banner
+}
+
+func (m pullMetadata) resolveBanner(record model.Record) service.GachaPoolInfo {
 	current := m.pools[record.PoolId]
 	if record.PoolType != 3 && record.PoolType != 4 {
 		return current

@@ -9,7 +9,7 @@ export const UNKNOWN_TARGET = -1
 export const DELETE_TARGET_CHANGE = -2
 
 export function supportsBannerTargets(poolType: number) {
-  return [STANDARD_TARGET_POOL, 6, 7, -6, -7].includes(poolType)
+  return [STANDARD_TARGET_POOL, -5, 6, 7, -6, -7].includes(poolType)
 }
 
 export function bannerStatusAt(banner: Pick<BannerTarget, 'status' | 'endTime'>, now: number): BannerStatus {
